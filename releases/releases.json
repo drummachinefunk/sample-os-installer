@@ -33,6 +33,19 @@
       "image": "img/mixworks.png",
       "releases": [
         {
+          "version": "0.1.1",
+          "date": "2026-12-08",
+          "zip": "releases/mixworks/mixworks-0.1.1-sdcard.zip",
+          "size": 985117,
+          "sha256": "8cb58112ebe5ad94b4f667ff8028ffd8cfa8ea5657da3230aafbb645af1fb5f3",
+          "firmware": [
+            "1.3.0.12",
+            "1.4.0.7",
+            "1.4.0.8"
+          ],
+          "notes": "SETTINGS on SHIFT + pad 8 (knob pickup mode, crossfader curve, deck bend range, deck skip length, theme, routing ...); SD CARD ACCESS on SHIFT + pad 16. Knobs start in PICKUP mode."
+        },
+        {
           "version": "0.1.0",
           "date": "2026-12-07",
           "zip": "releases/mixworks/mixworks-0.1.0-sdcard.zip",
