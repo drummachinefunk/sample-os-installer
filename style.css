@@ -1,5 +1,12 @@
 /* Beat Works' NIGHT theme (mpcseq/src/core/theme.c): the same nine roles, no other colours. */
 @font-face {
+  font-family: "Saira";
+  src: url("fonts/Saira.ttf") format("truetype");
+  font-weight: 100 900;
+  font-stretch: 50% 125%;
+  font-display: swap;
+}
+@font-face {
   font-family: "Plex";
   src: url("fonts/IBMPlexSans.ttf") format("truetype");
   font-weight: 100 700;
@@ -16,9 +23,12 @@
 }
 
 * { box-sizing: border-box; }
-html { background: var(--bg); }
+html {
+  background: var(--bg) radial-gradient(1100px 520px at 50% -180px, #1f3a33 0%, transparent 70%) no-repeat;
+  min-height: 100%;
+}
 body {
-  margin: 0 auto; max-width: 760px; padding: 40px 24px 64px;
+  margin: 0 auto; max-width: 820px; padding: 28px 24px 56px;
   font: 17px/1.5 "Plex", system-ui, sans-serif; color: var(--text);
 }
 h1 { font-size: 26px; font-weight: 600; margin: 0 0 20px; line-height: 1.25; }
@@ -27,18 +37,43 @@ code { font: 15px ui-monospace, Menlo, monospace; background: var(--raised); pad
 a { color: var(--accent); }
 .dim { color: var(--dim); }
 
-.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 28px; }
-.brand { font-size: 22px; font-weight: 650; font-stretch: 90%; display: flex; align-items: center; gap: 10px; }
-.brand .dim { font-weight: 400; }
-.mark { background: var(--accent); color: var(--bg); border-radius: 6px; padding: 0 7px; font-size: 16px; line-height: 28px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 44px; }
+.logo { display: block; line-height: 0; }
+.logo img { height: 46px; width: auto; }
+.top .tag { font: 600 13px/1 "Saira", sans-serif; letter-spacing: .18em; text-transform: uppercase; color: var(--dim); }
 
-.steps { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; font-size: 14px; counter-reset: s; }
-.steps li { counter-increment: s; color: var(--dim); padding: 4px 12px; border-radius: 999px; background: var(--panel); }
-.steps li::before { content: counter(s) "  "; white-space: pre; }
-.steps li.now { background: var(--accent); color: var(--bg); font-weight: 600; }
+.hero { margin-bottom: 26px; }
+.pads { display: grid; grid-template-columns: repeat(16, 14px); gap: 5px; margin-bottom: 22px; }
+.pads i { height: 14px; border-radius: 3px; background: var(--c); box-shadow: 0 0 12px -2px var(--c); }
+.pads i.off { background: color-mix(in srgb, var(--c) 28%, var(--bg)); box-shadow: none; }
+.display {
+  font: 800 54px/1 "Saira", sans-serif; font-stretch: 88%; letter-spacing: -.01em; text-transform: uppercase;
+  margin: 0 0 14px;
+}
+.lede { color: var(--dim); font-size: 19px; max-width: 34em; margin-bottom: 26px; }
+
+.steps { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; font-size: 14px; counter-reset: s; }
+.steps li { counter-increment: s; color: var(--dim); padding: 5px 13px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); }
+.steps li::before { content: counter(s) "  "; white-space: pre; opacity: .7; }
+.steps li.now { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
 .steps li.past { color: var(--text); }
+.steps li.past::before { content: "✓  "; color: var(--accent); opacity: 1; }
 
-.panel { background: var(--panel); border-radius: var(--radius); padding: 28px 30px; }
+.panel {
+  background: linear-gradient(180deg, #243036 0%, var(--panel) 120px); border: 1px solid #2f3d44;
+  border-radius: 16px; padding: 30px 32px; box-shadow: 0 24px 60px -30px #000;
+}
+
+.foot { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); display: flex; gap: 20px; align-items: flex-start; color: var(--dim); font-size: 14px; }
+.foot-logo { height: 30px; width: auto; opacity: .55; flex: none; margin-top: 2px; }
+.foot p { margin: 0; }
+.foot a { color: var(--dim); }
+
+@media (max-width: 600px) {
+  .display { font-size: 38px; }
+  .pads { grid-template-columns: repeat(16, 1fr); }
+  .panel { padding: 22px 20px; }
+}
 
 button {
   font: inherit; font-weight: 600; color: var(--text); background: var(--raised);
@@ -61,13 +96,19 @@ select {
   padding: 0; text-align: left; font-weight: 400; background: var(--raised); border-radius: var(--radius);
   overflow: hidden; border: 2px solid transparent; display: flex; flex-direction: column;
 }
-.product:hover:not(:disabled) { border-color: var(--accent); }
+.product { transition: border-color .15s, transform .15s, box-shadow .15s; }
+.product:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-3px); box-shadow: 0 18px 40px -20px #000; }
 .product img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; image-rendering: pixelated; display: block; background: var(--bg); }
 .product .body { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px 16px; }
-.product .title { font-size: 19px; font-weight: 600; }
+.product .title { font: 700 22px/1.1 "Saira", sans-serif; font-stretch: 92%; text-transform: uppercase; }
 .product .tagline, .product .meta { font-size: 15px; }
-.firmwares { display: flex; flex-direction: column; gap: 10px; max-width: 420px; }
-.firmwares button { text-align: left; font-size: 19px; padding: 14px 18px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.firmwares { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.firmwares .note { grid-column: 1 / -1; margin: 4px 0 0; }
+.firmwares button {
+  text-align: left; font: 700 24px/1 "Saira", sans-serif; font-stretch: 92%; padding: 22px 20px; border-radius: 12px;
+  transition: border-color .15s, transform .15s;
+}
+.firmwares button:hover { transform: translateY(-2px); }
 .firmwares button .dim { font-size: 14px; font-weight: 400; }
 .firmwares button.chosen { border-color: var(--accent); }
 .product:disabled .title { color: var(--dim); }
@@ -96,4 +137,5 @@ select {
 .progress.verify > div { background: var(--shift); }
 
 .big-ok { color: var(--accent); }
+.panel h1 { font: 700 28px/1.15 "Saira", sans-serif; font-stretch: 92%; }
 .small { font-size: 14px; }
