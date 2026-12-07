@@ -1,26 +1,27 @@
-// The page: choose a release (or a zip), choose the card, check the plan, install, verify.
-import { unzip, sha256 } from "./unzip.js?v=1205a56340";
-import { readPackage, plan, planRemove } from "./plan.js?v=1205a56340";
-import { scan, apply, verify } from "./card.js?v=1205a56340";
+// The page, one step at a time: product -> connect -> plan -> work -> done.
+// The zip downloads in the background from the moment a product is chosen.
+import { unzip, sha256 } from "./unzip.js?v=113c049106";
+import { readPackage, plan, planRemove } from "./plan.js?v=113c049106";
+import { scan, apply, verify } from "./card.js?v=113c049106";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
 
 const S = {
   index: null, // releases/releases.json
-  chosen: null, // {product, release} or {file}
-  pkg: null, // readPackage() result
-  files: null, // Map zip path -> {bytes, sha}
+  chosen: null, // {title}: what step 1 picked
   loading: 0, // bumps on each choice, so an older download can't land late
+  progress: 0, // download progress, 0..1
+  ready: null, // {pkg, files} once the chosen zip is downloaded and unpacked
+  error: null, // or why it couldn't be
   root: null, // the card's FileSystemDirectoryHandle
   card: null, // scan() result
   now: null, // fixed per card pick: the backup folder's name
   backup: false,
   confirmed: false,
-  busy: false,
 };
 
-// ---- small DOM helpers ----
+// ---- helpers ----
 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -34,19 +35,21 @@ function el(tag, attrs = {}, ...kids) {
   return e;
 }
 
-function status(box, kind, ...content) {
-  box.hidden = false;
-  box.className = `status ${kind}`;
-  box.replaceChildren(...content);
+const note = (text, alert = false) => el("div", { class: alert ? "note alert" : "note" }, text);
+const button = (label, onclick, cls = "") => el("button", { class: cls, onclick }, label);
+const onStep = (step) => !$(`main > [data-step=${step}]`).hidden;
+
+function show(step) {
+  document.querySelectorAll("main > [data-step]").forEach((s) => { s.hidden = s.dataset.step !== step; });
+  const at = ["product", "connect", "plan"].indexOf(step === "work" || step === "done" ? "plan" : step);
+  document.querySelectorAll("#steps li").forEach((li, i) => {
+    li.classList.toggle("now", i === at);
+    li.classList.toggle("past", i < at);
+  });
+  window.scrollTo({ top: 0 });
 }
 
-const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
-
-function enable(step, on) {
-  $(step).setAttribute("aria-disabled", on ? "false" : "true");
-}
-
-// ---- step 1: the release ----
+// ---- step 1: what to install ----
 
 async function loadIndex() {
   const box = $("#products");
@@ -55,40 +58,33 @@ async function loadIndex() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     S.index = await res.json();
   } catch (e) {
-    box.replaceChildren(el("p", { class: "dim" },
-      `Couldn't load the list of releases (${e.message}). If you opened this page from a file, use a zip you have, below.`));
-    $(".own-zip").open = true;
+    box.replaceChildren(note(`Couldn't load the list of releases (${e.message}). Reload the page to try again.`, true));
     return;
   }
   const tpl = $("#product-card");
+  const older = [];
   box.replaceChildren();
   for (const product of S.index.products) {
-    if (!product.releases.length) continue;
+    const latest = product.releases[0];
+    if (!latest) continue;
     const card = tpl.content.firstElementChild.cloneNode(true);
-    card.dataset.id = product.id;
     card.querySelector("img").src = product.image;
-    card.querySelector("img").alt = `${product.title} on the MPC Sample's screen`;
-    card.querySelector("h3").textContent = product.title;
+    card.querySelector(".title").textContent = product.title;
     card.querySelector(".tagline").textContent = product.tagline;
-    const select = card.querySelector(".version");
-    product.releases.forEach((r, i) => select.append(el("option", { value: i }, i === 0 ? `${r.version} (latest)` : r.version)));
-    const showMeta = () => {
-      const r = product.releases[select.value];
-      card.querySelector(".meta").textContent = `${r.date} · ${mb(r.size)}${r.notes ? " · " + r.notes : ""}`;
-    };
-    select.addEventListener("change", () => {
-      showMeta();
-      if (S.chosen?.product === product) chooseRelease(product, product.releases[select.value], card);
-    });
-    showMeta();
-    const choose = card.querySelector(".choose");
-    choose.disabled = !canWrite;
-    choose.addEventListener("click", () => chooseRelease(product, product.releases[select.value], card));
+    card.querySelector(".meta").textContent = `Version ${latest.version}`;
+    card.addEventListener("click", () => chooseRelease(product, latest));
     box.append(card);
+    for (const r of product.releases.slice(1)) older.push([product, r]);
+  }
+  if (older.length) {
+    const select = el("select", { "aria-label": "Older version" }, el("option", { value: "" }, "Choose…"),
+      older.map(([p, r], i) => el("option", { value: i }, `${p.title} ${r.version}`)));
+    select.addEventListener("change", () => select.value && chooseRelease(...older[select.value]));
+    box.after(el("div", { class: "versions" }, "Older version:", select));
   }
 }
 
-async function download(url, size, onProgress) {
+async function download(url, size, token) {
   const res = await fetch(url, { cache: "no-cache" });
   if (!res.ok) throw new Error(`the download failed (HTTP ${res.status})`);
   const total = Number(res.headers.get("content-length")) || size;
@@ -100,7 +96,11 @@ async function download(url, size, onProgress) {
     if (done) break;
     chunks.push(value);
     got += value.length;
-    onProgress(Math.min(1, got / total));
+    if (token === S.loading) {
+      S.progress = Math.min(1, got / total);
+      const bar = $("#download-bar");
+      if (bar) bar.style.width = `${Math.round(S.progress * 100)}%`;
+    }
   }
   const out = new Uint8Array(got);
   let at = 0;
@@ -108,54 +108,37 @@ async function download(url, size, onProgress) {
   return out;
 }
 
-async function usePackage(token, zipBytes, meta) {
-  const entries = await unzip(zipBytes);
+async function openZip(bytes, meta) {
+  const entries = await unzip(bytes);
   const text = entries.find((e) => e.path === "autorun/sampleboot.txt");
   const pkg = readPackage(entries, { ...meta, sampleBootTxt: text && new TextDecoder().decode(text.bytes) });
   const files = new Map();
   for (const e of pkg.files) files.set(e.path, { bytes: e.bytes, sha: await sha256(e.bytes) });
-  if (token !== S.loading) return;
-  S.pkg = pkg;
-  S.files = files;
-  status($("#package-status"), "ok", `${pkg.title} ${pkg.version} is ready: ${pkg.files.length} files, checked.`);
-  afterPackage();
+  return { pkg, files };
 }
 
-async function chooseRelease(product, release, cardEl) {
-  if (S.busy) return;
+function choose(title, work) {
   const token = ++S.loading;
-  S.chosen = { product, release };
-  S.pkg = S.files = null;
-  document.querySelectorAll(".product").forEach((c) => c.classList.toggle("chosen", c === cardEl));
-  const box = $("#package-status");
-  afterPackage();
-  try {
-    status(box, "busy", `Downloading ${product.title} ${release.version}…`);
-    const bytes = await download(release.zip, release.size, (f) => {
-      if (token === S.loading) status(box, "busy", `Downloading ${product.title} ${release.version}… ${Math.round(f * 100)}%`);
-    });
-    if ((await sha256(bytes)) !== release.sha256) throw new Error("the downloaded zip doesn't match its checksum. Try again");
-    await usePackage(token, bytes, { title: product.title, version: release.version });
-  } catch (e) {
-    if (token === S.loading) status(box, "error", `${product.title} ${release.version}: ${e.message}.`);
-  }
+  Object.assign(S, { chosen: { title }, progress: 0, ready: null, error: null });
+  work(token).then(
+    (r) => { if (token === S.loading) S.ready = r; },
+    (e) => { if (token === S.loading) S.error = e; },
+  ).then(() => { if (token === S.loading && onStep("plan")) renderPlan(); });
+  show("connect");
 }
 
-async function chooseFile(file) {
-  if (S.busy || !file) return;
-  const token = ++S.loading;
-  S.chosen = { file };
-  S.pkg = S.files = null;
-  document.querySelectorAll(".product").forEach((c) => c.classList.remove("chosen"));
-  const box = $("#package-status");
-  afterPackage();
-  try {
-    status(box, "busy", `Reading ${file.name}…`);
-    const version = /-(\d+\.\d+\.\d+[^-]*)-sdcard\.zip$/i.exec(file.name)?.[1];
-    await usePackage(token, new Uint8Array(await file.arrayBuffer()), { version });
-  } catch (e) {
-    if (token === S.loading) status(box, "error", `${file.name}: ${e.message}.`);
-  }
+function chooseRelease(product, release) {
+  choose(product.title, async (token) => {
+    const bytes = await download(release.zip, release.size, token);
+    if ((await sha256(bytes)) !== release.sha256) throw new Error("the download was damaged. Try again");
+    return openZip(bytes, { title: product.title, version: release.version });
+  });
+}
+
+function chooseFile(file) {
+  if (!file) return;
+  const version = /-(\d+\.\d+\.\d+[^-]*)-sdcard\.zip$/i.exec(file.name)?.[1];
+  choose(file.name, async () => openZip(new Uint8Array(await file.arrayBuffer()), { version }));
 }
 
 function setupDrop() {
@@ -170,183 +153,161 @@ function setupDrop() {
   });
 }
 
-function afterPackage() {
-  $("#pick").disabled = !canWrite || !S.chosen || S.busy;
-  enable("#step-card", canWrite && !!S.chosen);
-  $("#step-done").hidden = true;
-  renderPlan();
-}
-
-// ---- step 2: the card ----
+// ---- step 2: connect ----
 
 async function pickCard() {
+  const err = $("#connect-error");
+  err.replaceChildren();
   try {
     S.root = await window.showDirectoryPicker({ id: "mpc-card", mode: "readwrite" });
   } catch (e) {
-    if (e.name !== "AbortError") status($("#card-status"), "error", `Couldn't open that folder: ${e.message}`);
+    if (e.name !== "AbortError") {
+      err.replaceChildren(note(`Couldn't open it: ${e.message}`, true));
+      show("connect");
+    }
     return;
   }
   S.now = new Date();
   S.backup = S.confirmed = false;
-  $("#step-done").hidden = true;
-  await rescan();
+  if (await rescan()) show("plan");
 }
 
 async function rescan() {
-  const box = $("#card-status");
   try {
-    status(box, "busy", `Reading ${S.root.name}…`);
     S.card = await scan(S.root);
-    status(box, "ok", "Card: ", el("b", {}, S.card.name),
-      S.card.sampleboot ? " · SampleBoot is on it" : "", ` · ${S.card.top.length} things at the top level`);
   } catch (e) {
     S.card = null;
-    status(box, "error", `Couldn't read ${S.root.name}: ${e.message}`);
+    $("#connect-error").replaceChildren(note(`Couldn't read ${S.root.name}: ${e.message}`, true));
+    show("connect");
+    return false;
   }
   renderPlan();
+  return true;
 }
 
 // ---- step 3: the plan ----
 
-const TAGS = { write: ["write", "new"], "write-if-missing": ["if missing", "keep"], "write-text": ["write", "new"],
-  move: ["move", "move"], remove: ["remove", "remove"] };
-
-function fileList(actions) {
-  return el("ul", { class: "files" }, actions.map((a) => {
-    const [label, cls] = TAGS[a.op];
-    const path = a.op === "move" ? `${a.from} → ${a.to}` : a.path;
-    return el("li", {}, el("span", { class: `tag ${cls}` }, label), el("span", { class: "path" }, path));
-  }));
-}
-
-function summary(r, pkg) {
-  const where = r.mode === "sampleboot" ? `in SampleBoot's menu (${r.folder})` : "at the top of the card";
-  if (r.installed) {
-    const from = r.installed.version;
-    if (from === pkg.version) return `${pkg.title} ${pkg.version} is already ${where}. This installs it again.`;
-    return `${pkg.title} ${from} is ${where}. This updates it to ${pkg.version}.`;
-  }
-  return `This installs ${pkg.title} ${pkg.version} ${where}.`;
-}
-
 function renderPlan() {
   const box = $("#plan");
-  const ready = S.pkg && S.card;
-  enable("#step-plan", !!ready);
-  if (!ready) {
-    box.replaceChildren(el("p", { class: "dim" },
-      !S.chosen ? "Choose a system and the card first." : !S.pkg ? "Waiting for the zip…" : "Now choose the card."));
+  const back = button("Back", () => show("connect"), "link");
+  if (S.error) {
+    box.replaceChildren(el("h1", {}, "The download didn't work"), note(`${S.error.message}.`, true),
+      el("div", { class: "actions" }, button("Choose again", () => show("product"), "primary")));
     return;
   }
-  const r = plan(S.card, S.pkg, { backup: S.backup, now: S.now });
-  const parts = [];
-  const blockedByOther = r.otherSystem && !S.backup;
+  if (!S.ready) {
+    box.replaceChildren(el("h1", {}, `Downloading ${S.chosen.title}…`),
+      el("div", { class: "progress" }, el("div", { id: "download-bar", style: `width:${Math.round(S.progress * 100)}%` })),
+      el("div", { class: "actions" }, back));
+    return;
+  }
+  const { pkg } = S.ready;
+  const r = plan(S.card, pkg, { backup: S.backup, now: S.now });
+  const where = S.card.name || "the card";
 
-  if (r.blocked && !blockedByOther) {
-    parts.push(el("div", { class: "warning alert" }, r.blocked),
-      el("div", { class: "actions" }, el("button", { onclick: pickCard }, "Choose another folder…")));
-    box.replaceChildren(...parts);
+  if (r.blocked && !r.otherSystem) {
+    box.replaceChildren(el("h1", {}, "That's not the card"), note(r.blocked, true),
+      el("div", { class: "actions" }, button("Select again…", pickCard, "primary"), back));
     return;
   }
-  parts.push(el("p", { class: "summary" }, blockedByOther ? r.blocked : summary(r, S.pkg)));
+
+  let title;
+  if (r.installed?.version === pkg.version) title = `${pkg.title} ${pkg.version} is already installed`;
+  else if (r.installed) title = `Update ${pkg.title} ${r.installed.version === "unknown" ? "" : r.installed.version + " "}to ${pkg.version}`;
+  else title = `Install ${pkg.title} ${pkg.version}`;
+
+  const parts = [el("h1", {}, title),
+    el("p", {}, `On ${where}.`, r.mode === "sampleboot" ? " It will be in the SampleBoot menu." : "",
+      " Your samples and projects are kept.")];
 
   if (r.otherSystem) {
-    parts.push(el("label", { class: "choice" },
-      el("input", { type: "checkbox", checked: S.backup, onchange: (e) => { S.backup = e.target.checked; renderPlan(); } }),
-      el("span", {}, `Move ${r.otherSystem} into a backup folder `, el("code", {}, r.backupFolder || "OS-BACKUP-<date>"),
-        ` at the top of the card. Nothing is deleted: to go back to it, delete `, el("code", {}, "autorun"),
-        " and move its folders back out. (To keep both and choose at power-on, install ",
-        el("a", { href: "https://sampleboot.com", target: "_blank", rel: "noopener" }, "SampleBoot"), " first.)")));
+    parts.push(note(`${r.otherSystem[0].toUpperCase() + r.otherSystem.slice(1)} is installed here. It will be moved to a backup folder on the card; nothing is deleted.`),
+      el("label", { class: "choice" },
+        el("input", { type: "checkbox", checked: S.backup, onchange: (e) => { S.backup = e.target.checked; renderPlan(); } }),
+        el("span", {}, `Move ${r.otherSystem} to `, el("code", {}, r.backupFolder))));
   }
   if (r.confirm) {
-    parts.push(el("div", { class: "warning" }, r.confirm),
+    parts.push(note(r.confirm),
       el("label", { class: "choice" },
         el("input", { type: "checkbox", checked: S.confirmed, onchange: (e) => { S.confirmed = e.target.checked; renderPlan(); } }),
-        el("span", {}, "Yes, this is the MPC's SD card.")));
+        el("span", {}, "Yes, this is the MPC's card")));
   }
-  for (const w of r.warnings) parts.push(el("div", { class: "warning" }, w));
+  for (const w of r.warnings) parts.push(note(w));
 
-  if (!blockedByOther) {
-    const data = S.pkg.id.toUpperCase();
-    parts.push(el("p", { class: "dim" }, "Your own files stay as they are: ", el("code", {}, `${data}/`),
-      " (samples, projects, settings) is never replaced, and its read-me files are only added if missing."));
-    parts.push(fileList(r.actions));
+  if (r.actions.length) {
+    parts.push(el("details", { class: "files-box" }, el("summary", {}, `Show the ${r.actions.length} files`),
+      el("ul", { class: "files" }, r.actions.map((a) => el("li", {},
+        el("span", { class: "tag" }, { "write-if-missing": "if missing", "write-text": "write" }[a.op] || a.op),
+        el("span", { class: "path" }, a.op === "move" ? `${a.from} → ${a.to}` : a.path))))));
   }
-  const canInstall = !r.blocked && (!r.confirm || S.confirmed) && !S.busy;
-  const remove = planRemove(S.card, S.pkg.id);
+  const canInstall = !r.blocked && (!r.confirm || S.confirmed);
+  const remove = planRemove(S.card, pkg.id);
   parts.push(el("div", { class: "actions" },
-    el("button", { class: "primary", disabled: !canInstall, onclick: () => run("install", r.actions) },
-      r.installed ? (r.installed.version === S.pkg.version ? "Install again" : "Update") : "Install"),
-    el("button", { onclick: pickCard, disabled: S.busy }, "Choose another card…"),
-    remove.length ? el("button", { class: "danger", disabled: S.busy, onclick: () => {
-      if (confirm(`Remove ${S.pkg.title} from ${S.card.name}? Its program folder goes; ${S.pkg.id.toUpperCase()}/ (your samples and projects) stays.`)) run("remove", remove);
-    } }, `Remove ${S.pkg.title}…`) : null));
-  parts.push(el("div", { id: "run" }));
+    el("button", { class: "primary", disabled: !canInstall, onclick: () => run("install", r.actions, pkg) },
+      r.installed?.version === pkg.version ? "Install again" : r.installed ? "Update" : "Install"),
+    back,
+    remove.length ? button(`Remove ${pkg.title}`, () => {
+      if (confirm(`Remove ${pkg.title} from ${where}? Your samples and projects are kept.`)) run("remove", remove, pkg);
+    }, "link danger") : null));
   box.replaceChildren(...parts);
 }
 
-// ---- step 4: writing ----
+// ---- writing ----
 
-async function run(kind, actions) {
-  S.busy = true;
-  renderPlan();
-  $("#pick").disabled = true;
-  const out = $("#run");
-  const bar = el("div");
-  const progress = el("div", { class: "progress" }, bar);
-  const line = el("p", { class: "dim" });
-  out.replaceChildren(progress, line);
+async function run(kind, actions, pkg) {
+  $("#work-title").textContent = kind === "remove" ? `Removing ${pkg.title}…` : `Installing ${pkg.title}…`;
+  const bar = $("#bar"), line = $("#work-line");
+  bar.parentElement.classList.remove("verify");
+  bar.style.width = "0";
+  line.textContent = "";
+  show("work");
   let failed = null, bad = [];
   try {
-    const written = await apply(S.root, actions, S.files, (i, n, a, outcome) => {
+    const written = await apply(S.root, actions, S.ready.files, (i, n, a) => {
       bar.style.width = `${(i / n) * 100}%`;
-      line.textContent = `${outcome === "kept" ? "Kept" : a.op === "remove" ? "Removed" : a.op === "move" ? "Moved" : "Wrote"} ${a.path || a.from} (${i} of ${n})`;
+      line.textContent = a.path || a.from;
     });
     if (written.length) {
-      progress.classList.add("verify");
+      $("#work-title").textContent = "Checking…";
+      bar.parentElement.classList.add("verify");
       bad = await verify(S.root, written, sha256, (i, n, path) => {
         bar.style.width = `${(i / n) * 100}%`;
-        line.textContent = `Checked ${path} (${i} of ${n})`;
+        line.textContent = path;
       });
     }
   } catch (e) {
     failed = e;
   }
-  S.busy = false;
-  $("#pick").disabled = false;
   if (failed || bad.length) {
-    const why = failed ? `${failed.name === "NotAllowedError" ? "The browser was not allowed to write to the card" : failed.message}.`
-      : `These files don't read back as written: ${bad.join(", ")}. The card may be full, locked or failing.`;
-    await rescan();
-    $("#run").replaceChildren(el("div", { class: "warning alert" },
-      `Something went wrong: ${why} Nothing you had is lost: files are only replaced whole. Try again, or try another card.`));
+    const why = failed ? (failed.name === "NotAllowedError" ? "The browser wasn't allowed to write to the card." : `${failed.message}.`)
+      : "Some files didn't read back correctly. The card may be full, locked or failing.";
+    $("#done").replaceChildren(el("h1", {}, "That didn't work"), note(why, true),
+      el("p", {}, "Nothing you had is lost. Try again, or try another card."),
+      el("div", { class: "actions" }, button("Try again", async () => { if (await rescan()) show("plan"); }, "primary")));
+    show("done");
     return;
   }
-  await rescan();
-  showDone(kind);
-}
-
-function showDone(kind) {
-  const pkg = S.pkg;
-  const done = $("#done");
-  const sb = S.card?.sampleboot;
-  done.replaceChildren(
-    el("p", { class: "summary" }, kind === "remove"
-      ? `${pkg.title} is off the card. Your ${pkg.id.toUpperCase()}/ folder is still there.`
-      : `${pkg.title} ${pkg.version} is on the card, and every file was read back and checked.`),
-    el("p", {}, el("b", {}, "Eject the card before you take it out: "),
-      "on a Mac, the eject button next to it in the Finder; on Windows, right-click it in File Explorer and choose Eject."),
-    kind === "remove" ? null : el("p", {}, "Put it in the MPC and switch on. ", sb
-      ? `${pkg.title} is in SampleBoot's menu: turn the encoder to it and push.`
-      : "On firmware 1.3.0.12 it starts by itself; on 1.4 (Developer Mode on) the MPC asks first: answer Start."),
-  );
-  $("#step-done").hidden = false;
-  $("#step-done").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("#done").replaceChildren(
+    el("h1", { class: "big-ok" }, kind === "remove" ? `${pkg.title} is removed` : `${pkg.title} ${pkg.version} is installed`),
+    el("ol", { class: "how" },
+      el("li", {}, "Eject ", el("b", {}, S.card.name || "the card"), " on this computer (Finder or File Explorer)."),
+      el("li", {}, "If the MPC is connected, turn off SD Card Access on it. If you used a card reader, put the card back in the MPC."),
+      kind === "remove" ? null : el("li", {}, "Restart the MPC. ", S.card.sampleboot
+        ? `Choose ${pkg.title} in the SampleBoot menu.`
+        : "On firmware 1.4, Developer Mode has to be on, and the MPC asks before starting it.")),
+    el("div", { class: "actions" }, button("Done", () => { S.root = S.card = null; show("product"); }, "link")));
+  show("done");
 }
 
 // ---- start ----
 
-if (!canWrite) $("#unsupported").hidden = false;
-$("#pick").addEventListener("click", pickCard);
-setupDrop();
-loadIndex();
+if (!canWrite) {
+  $("#unsupported").hidden = false;
+} else {
+  $("#steps").hidden = false;
+  $("#pick").addEventListener("click", pickCard);
+  document.querySelectorAll("[data-back]").forEach((b) => b.addEventListener("click", () => show(b.dataset.back)));
+  setupDrop();
+  show("product");
+  loadIndex();
+}

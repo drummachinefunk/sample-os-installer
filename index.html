@@ -4,75 +4,79 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Beat Works installer for the MPC Sample</title>
-<meta name="description" content="Install Beat Works or Mix Works on the Akai MPC Sample's SD card, from Chrome or Edge.">
-<link rel="stylesheet" href="style.css?v=1205a56340">
-<script type="module" src="js/app.js?v=1205a56340"></script>
+<meta name="description" content="Install Beat Works or Mix Works on the Akai MPC Sample, from Chrome or Edge.">
+<link rel="stylesheet" href="style.css?v=113c049106">
+<script type="module" src="js/app.js?v=113c049106"></script>
 </head>
 <body>
 <header class="top">
   <div class="brand"><span class="mark">BW</span> Beat Works <span class="dim">installer</span></div>
-  <p class="lede">Puts Beat Works or Mix Works on your MPC Sample's SD card. Everything happens in this
-    browser: nothing on the card is uploaded anywhere.</p>
+  <ol class="steps" id="steps" hidden>
+    <li data-step="product">System</li>
+    <li data-step="connect">Connect</li>
+    <li data-step="plan">Install</li>
+  </ol>
 </header>
 
 <main>
-  <section id="unsupported" class="notice alert" hidden>
-    <h2>Open this page in Chrome or Edge</h2>
-    <p>The installer needs Chrome or Edge on a computer to write to the SD card.</p>
+  <section class="panel" id="unsupported" hidden>
+    <h1>Open this page in Chrome or Edge</h1>
+    <p>The installer needs Chrome or Edge on a computer.</p>
   </section>
 
-  <section class="step" id="step-product">
-    <h2><span class="num">1</span> Choose the system</h2>
-    <div id="products" class="products"><p class="dim">Loading the releases…</p></div>
+  <section class="panel" data-step="product" hidden>
+    <h1>What do you want to install?</h1>
+    <div id="products" class="products"><p class="dim">Loading…</p></div>
+    <div id="product-error"></div>
     <details class="own-zip">
-      <summary>Or use a zip file you already have (a test build, say)</summary>
+      <summary>Use a zip file instead</summary>
       <label class="drop" id="drop">
         <input type="file" id="zip-file" accept=".zip,application/zip">
         <span>Drop a <code>…-sdcard.zip</code> here, or click to choose one.</span>
       </label>
     </details>
-    <div id="package-status" class="status" hidden></div>
   </section>
 
-  <section class="step" id="step-card" aria-disabled="true">
-    <h2><span class="num">2</span> Choose the SD card</h2>
-    <p>Put the card in this computer (a card reader, or Beat Works' <b>SD CARD ACCESS</b> over USB).
-      Then pick <b>the card itself</b>: the drive, often called <code>MPC SAMPLE</code>, not a folder on it.</p>
-    <button id="pick" class="primary" disabled>Choose the SD card…</button>
-    <div id="card-status" class="status" hidden></div>
+  <section class="panel" data-step="connect" hidden>
+    <h1>Connect your MPC Sample</h1>
+    <ol class="how">
+      <li>Connect the MPC Sample to this computer with a USB-C cable.</li>
+      <li>On the MPC, turn on <b>SD Card Access</b> (in Beat Works: CONFIG → SD CARD ACCESS).</li>
+      <li>Click the button below and select the MPC's drive, often called <code>MPC SAMPLE</code>.</li>
+    </ol>
+    <p class="dim">Or put the MPC's SD card in this computer and select that.</p>
+    <div id="connect-error"></div>
+    <div class="actions">
+      <button id="pick" class="primary">Select the MPC Sample…</button>
+      <button class="link" data-back="product">Back</button>
+    </div>
   </section>
 
-  <section class="step" id="step-plan" aria-disabled="true">
-    <h2><span class="num">3</span> Check and install</h2>
-    <div id="plan"><p class="dim">Choose a system and the card first.</p></div>
+  <section class="panel" data-step="plan" hidden>
+    <div id="plan"></div>
   </section>
 
-  <section class="step" id="step-done" hidden>
-    <h2><span class="num">4</span> Done</h2>
+  <section class="panel" data-step="work" hidden>
+    <h1 id="work-title">Installing…</h1>
+    <div class="progress"><div id="bar"></div></div>
+    <p class="dim" id="work-line"></p>
+    <p class="dim">Don't disconnect the MPC or the card.</p>
+  </section>
+
+  <section class="panel" data-step="done" hidden>
     <div id="done"></div>
   </section>
 </main>
 
-<footer>
-  <p>Firmware 1.3.0.12 starts the system by itself. On firmware 1.4, turn on <b>Developer Mode</b> in the
-    MPC's settings, and it asks whether to start it. Without the card, or with its <code>autorun</code>
-    folder renamed, the MPC starts as stock.</p>
-  <p class="dim">Interface set in IBM Plex Sans (SIL Open Font License).</p>
-</footer>
-
 <template id="product-card">
-  <article class="product">
+  <button class="product" type="button">
     <img alt="">
-    <div class="body">
-      <h3></h3>
-      <p class="tagline dim"></p>
-      <div class="row">
-        <select class="version" aria-label="Version"></select>
-        <button class="choose primary">Choose</button>
-      </div>
-      <p class="meta dim"></p>
-    </div>
-  </article>
+    <span class="body">
+      <span class="title"></span>
+      <span class="tagline dim"></span>
+      <span class="meta dim"></span>
+    </span>
+  </button>
 </template>
 </body>
 </html>

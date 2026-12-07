@@ -112,11 +112,11 @@ export function plan(card, pkg, opts = {}) {
       result.installed = { version: card.install?.version || "unknown", folder: "autorun/" };
     } else {
       result.otherSystem = otherSystemName(card);
+      result.backupFolder = BACKUP_PREFIX + stamp(now);
       if (!opts.backup) {
         result.blocked = `${result.otherSystem} is installed on this card. To install ${pkg.title}, it has to be moved aside first.`;
         return result;
       }
-      result.backupFolder = BACKUP_PREFIX + stamp(now);
       result.actions.push({ op: "move", from: "autorun", to: `${result.backupFolder}/autorun` });
       if (has(card.top, "autorun.sh", "file")) {
         result.actions.push({ op: "move", from: "autorun.sh", to: `${result.backupFolder}/autorun.sh` });
