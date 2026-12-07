@@ -1,5 +1,4 @@
-/* Beat Works' CARBON theme (mpcseq/src/core/theme.c): black, neutral greys; one accent, the OS's
-   orange pad hue. The same roles, no other colours. */
+/* Black, neutral greys and one orange accent. */
 @font-face {
   font-family: "Saira";
   src: url("fonts/Saira.ttf") format("truetype");

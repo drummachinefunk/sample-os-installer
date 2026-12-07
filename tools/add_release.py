@@ -3,8 +3,7 @@
 
     python3 tools/add_release.py PRODUCT VERSION ZIP [--notes TEXT] [--replace]
 
-PRODUCT is beatworks or mixworks, ZIP the card zip `make sdcard` built
-(mpcseq/dist/PRODUCT/PRODUCT-sdcard.zip). Copies it to
+PRODUCT is beatworks or mixworks, ZIP its card zip. Copies it to
 releases/PRODUCT/PRODUCT-VERSION-sdcard.zip and puts it first in releases/releases.json,
 with its size and SHA-256. Older releases stay, so the page's version menu keeps them.
 --replace overwrites a version that is already there (only before it is published).
