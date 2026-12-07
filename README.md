@@ -45,6 +45,12 @@ Old releases stay in the version menu. Don't change a published zip: add a new v
 - **Write order:** data, then the program and scripts, then `autorun.json` and `autorun.check`,
   which are what make it start, and `install.json` last. Each file is committed whole (a swap file).
 
+## Changing the page
+
+After editing `js/` or `style.css`, run `python3 tools/stamp.py`. It puts a fresh `?v=` stamp on every
+script and stylesheet link, so a browser never pairs a new page with old cached scripts (Pages
+caches for 10 minutes). `npm test` fails while a stamp is stale.
+
 ## Local testing
 
 ```sh

@@ -1,7 +1,7 @@
 // The page: choose a release (or a zip), choose the card, check the plan, install, verify.
-import { unzip, sha256 } from "./unzip.js";
-import { readPackage, plan, planRemove } from "./plan.js";
-import { scan, apply, verify } from "./card.js";
+import { unzip, sha256 } from "./unzip.js?v=1205a56340";
+import { readPackage, plan, planRemove } from "./plan.js?v=1205a56340";
+import { scan, apply, verify } from "./card.js?v=1205a56340";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
