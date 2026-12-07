@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=d3492ea59b";
-import { readPackage, readSampleBoot, plan, planRemove, installKind } from "./plan.js?v=d3492ea59b";
-import { scan, apply, verify } from "./card.js?v=d3492ea59b";
+import { unzip, sha256 } from "./unzip.js?v=2f97a652d4";
+import { readPackage, readSampleBoot, plan, planRemove, installKind } from "./plan.js?v=2f97a652d4";
+import { scan, apply, verify } from "./card.js?v=2f97a652d4";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -91,17 +91,16 @@ async function loadIndex() {
   renderProducts();
 }
 
-// Each product's newest release for this firmware; one without any is shown greyed out.
+// Each product's newest release for this firmware (always the one installed); one without any is
+// shown greyed out.
 function renderProducts() {
   if (!S.index) return;
   const box = $("#products");
   const tpl = $("#product-card");
-  const older = [];
   box.replaceChildren();
   for (const product of S.index.products) {
-    const fits = product.releases.filter(supports);
-    const latest = fits[0];
     if (!product.releases.length) continue;
+    const latest = product.releases.filter(supports)[0];
     const card = tpl.content.firstElementChild.cloneNode(true);
     card.querySelector("img").src = product.image;
     card.querySelector(".title").textContent = product.title;
@@ -110,14 +109,6 @@ function renderProducts() {
     card.disabled = !latest;
     if (latest) card.addEventListener("click", () => chooseRelease(product, latest));
     box.append(card);
-    for (const r of fits.slice(1)) older.push([product, r]);
-  }
-  document.querySelector(".versions")?.remove();
-  if (older.length) {
-    const select = el("select", { "aria-label": "Older version" }, el("option", { value: "" }, "Choose…"),
-      older.map(([p, r], i) => el("option", { value: i }, `${p.title} ${r.version}`)));
-    select.addEventListener("change", () => select.value && chooseRelease(...older[select.value]));
-    box.after(el("div", { class: "versions" }, "Older version:", select));
   }
 }
 

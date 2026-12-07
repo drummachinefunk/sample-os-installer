@@ -74,7 +74,7 @@ select {
 }
 .actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 22px; }
 
-.products { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.products { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
 .product {
   padding: 0; text-align: left; font-weight: 400; background: var(--raised); border-radius: var(--radius);
   overflow: hidden; border: 2px solid transparent; display: flex; flex-direction: column;
@@ -95,7 +95,6 @@ select {
 .firmwares button .dim { font-size: 14px; font-weight: 400; }
 .firmwares button.chosen { border-color: var(--accent); }
 .product:disabled .title { color: var(--dim); }
-.versions { margin-top: 16px; font-size: 15px; color: var(--dim); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
 .own-zip { margin-top: 20px; font-size: 15px; }
 .own-zip summary { cursor: pointer; color: var(--dim); }
