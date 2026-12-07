@@ -112,6 +112,16 @@ select {
 
 .note { border-left: 4px solid var(--shift); background: var(--raised); padding: 12px 16px; border-radius: 8px; margin: 0 0 14px; }
 .note.alert { border-color: var(--alert); }
+.options { display: grid; gap: 10px; margin: 6px 0 18px; }
+.option {
+  display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; cursor: pointer;
+  background: var(--raised); border: 1px solid var(--line); border-radius: 12px;
+}
+.option.chosen { border-color: var(--accent); }
+.option input { margin-top: 5px; accent-color: var(--accent); width: 17px; height: 17px; flex: none; }
+.option > span { display: flex; flex-direction: column; gap: 3px; }
+.option b { font-size: 18px; }
+.option .dim { font-size: 15px; }
 .choice { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 14px; cursor: pointer; }
 .choice input { margin-top: 6px; accent-color: var(--accent); width: 16px; height: 16px; }
 

@@ -101,15 +101,24 @@ function stamp(now) {
   return `${now.getFullYear()}-${z(now.getMonth() + 1)}-${z(now.getDate())}-${z(now.getHours())}${z(now.getMinutes())}`;
 }
 
-// The name of what is in the card's autorun/, when it isn't us.
+// Programs whose file name isn't the name people know them by.
+const KNOWN = { "mpc-os": "MPC 600 S" };
+
+// The name of what is in the card's autorun/, when it isn't us, from what its files say: the
+// installer's install.json, the name it gives SampleBoot's menu (sampleboot.txt), the question
+// in its autorun.json ("Start Melodee?", first line), else its program's file name.
 export function otherSystemName(card) {
   if (card.install?.title) return card.install.title;
-  try {
-    const msg = JSON.parse(card.autorunJson || "")?.value0?.scripts?.[0]?.message;
-    const m = /^(?:Start|Run|Launch|Boot)\s+(.+?)\??$/i.exec(msg || "");
-    if (m) return m[1];
-  } catch { /* not JSON: fall through */ }
+  const menu = card.sampleBootTxt?.split("\n")[0].trim();
+  if (menu) return menu;
   if (card.autorun?.some((e) => /^mpcqol.*\.so$/.test(e.name))) return "SampQOL OS";
+  const program = card.autorun?.find((e) => e.kind === "file" && /^[a-z][\w-]*$/i.test(e.name) && !/^autorun$/i.test(e.name))?.name;
+  try {
+    const msg = JSON.parse(card.autorunJson || "")?.value0?.scripts?.[0]?.message || "";
+    const m = /^\s*(?:Start|Run|Launch|Boot)\s+(.+?)\s*\??\s*$/i.exec(msg.split("\n")[0]);
+    if (m) return KNOWN[m[1]] || m[1];
+  } catch { /* not JSON: fall through */ }
+  if (program) return KNOWN[program] || program[0].toUpperCase() + program.slice(1);
   return "another system";
 }
 

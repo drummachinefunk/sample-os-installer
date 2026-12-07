@@ -37,6 +37,7 @@ export async function scan(root) {
   card.autorun = await list(autorun);
   card.install = await readJson(autorun, "install.json");
   card.autorunJson = await readText(autorun, "autorun.json");
+  card.sampleBootTxt = await readText(autorun, "sampleboot.txt");
   const sb = await child(autorun, "sampleboot", "directory");
   card.sampleboot = !!(sb && (await child(sb, "sampleboot.sh", "file")));
   const mods = card.sampleboot && (await child(autorun, "mods", "directory"));

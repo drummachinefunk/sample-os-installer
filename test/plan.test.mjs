@@ -171,3 +171,15 @@ test("SampleBoot card with a release copied as it is: found one folder down", ()
   assert.equal(r.installed.version, "0.1.0");
   assert.deepEqual(planRemove(c, "beatworks"), [{ op: "remove", path: "autorun/mods/BW" }]);
 });
+
+test("other OS names, from what their autorun says", () => {
+  const json = (message) => JSON.stringify({ value0: { scripts: [{ message }] } });
+  const name = (over) => otherSystemName(card({ autorun: [f("autorun.sh"), f("autorun.json"), f("autorun.check")], ...over }));
+  assert.equal(name({ autorunJson: json("Start Melodee?"), autorun: [f("melodee"), f("autorun.json")] }), "Melodee");
+  assert.equal(name({ autorunJson: json("Start DFOS?"), autorun: [f("dfos"), f("dfos-launch.sh")] }), "DFOS");
+  assert.equal(name({ autorunJson: json("Start SampQOL OS?\nB1=Start, B3=Cancel"), autorun: [f("mpcqol-130.so"), f("qol-run.sh")] }), "SampQOL OS");
+  assert.equal(name({ autorunJson: json("Start mpc-os?"), autorun: [f("mpc-os")] }), "MPC 600 S");
+  assert.equal(name({ autorunJson: json("Start X?"), sampleBootTxt: "My OS 2\n" }), "My OS 2");
+  assert.equal(name({ autorun: [f("tracker"), f("autorun.sh")] }), "Tracker");
+  assert.equal(name({}), "another system");
+});

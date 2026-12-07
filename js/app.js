@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=d2e29f162a";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=d2e29f162a";
-import { scan, apply, verify } from "./card.js?v=d2e29f162a";
+import { unzip, sha256 } from "./unzip.js?v=206e3e303f";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=206e3e303f";
+import { scan, apply, verify } from "./card.js?v=206e3e303f";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -247,8 +247,11 @@ async function loadSampleBoot() {
 
 const capital = (t) => t[0].toUpperCase() + t.slice(1);
 
-function radio(name, checked, onchange, ...label) {
-  return el("label", { class: "choice" }, el("input", { type: "radio", name, checked, onchange }), el("span", {}, ...label));
+// A choice as a card: a radio button, a title, a line under it.
+function option(checked, onchange, title, detail) {
+  return el("label", { class: checked ? "option chosen" : "option" },
+    el("input", { type: "radio", name: "option", checked, onchange }),
+    el("span", {}, el("b", {}, title), el("span", { class: "dim" }, detail)));
 }
 
 function renderPlan() {
@@ -289,23 +292,27 @@ function renderPlan() {
   else title = `Install ${pkg.title} ${pkg.version}`;
 
   const parts = [el("h1", {}, title)];
-  if (withSB) {
-    const kept = r.sampleBoot?.kept;
+  const otherFound = base.otherSystem && offerSB;
+  if (otherFound) {
+    // Another OS at the top level: SampleBoot (both kept, chosen at power-on) or a backup of it.
+    const other = base.otherSystem === "another system" ? "the other OS" : base.otherSystem;
+    parts.push(el("p", {}, base.otherSystem === "another system" ? "Another custom OS has been found" : `Another custom OS, ${base.otherSystem}, has been found`, " at the root of the card. To keep the option to switch between installed custom OSes we suggest adding SampleBoot, which lets you select what system you want to use, including the stock one."),
+      el("div", { class: "options" },
+        option(withSB, () => { S.sampleboot = true; S.backup = false; renderPlan(); },
+          "Install SampleBoot", `${capital(other)}, ${pkg.title} and the stock OS will be in its menu.`),
+        option(!withSB, () => { S.sampleboot = false; S.backup = true; renderPlan(); },
+          `Back up ${other}`, el("span", {}, "It moves to ", el("code", {}, base.backupFolder), ` on the card, and ${pkg.title} takes its place.`))));
+  } else if (withSB) {
     parts.push(el("p", {}, `On ${where}, with SampleBoot: a menu at power-on to choose the system. `,
-      kept ? `${pkg.title} and ${kept} will both be in it. ` : "", "Your samples and projects are kept."));
+      "Your samples and projects are kept."));
   } else {
     parts.push(el("p", {}, `On ${where}.`, r.mode === "sampleboot" ? " It will be in the SampleBoot menu." : "",
       " Your samples and projects are kept."));
   }
 
-  if (base.otherSystem && offerSB) {
-    const other = base.otherSystem;
-    parts.push(note(`${capital(other)} is installed on this card.`),
-      radio("other", withSB, () => { S.sampleboot = true; S.backup = false; renderPlan(); },
-        el("b", {}, `Keep ${other}`), ": install SampleBoot and choose between them at power-on"),
-      radio("other", !withSB, () => { S.sampleboot = false; S.backup = true; renderPlan(); },
-        el("b", {}, `Replace ${other}`), ": it's moved to ", el("code", {}, base.backupFolder), ", nothing is deleted"));
-  } else if (base.otherSystem) {
+  if (otherFound) {
+    // asked above
+  } else if (base.otherSystem) { // (SampleBoot can't be offered: only the backup)
     parts.push(note(`${capital(base.otherSystem)} is installed here. It will be moved to a backup folder on the card; nothing is deleted.`),
       el("label", { class: "choice" },
         el("input", { type: "checkbox", checked: S.backup, onchange: (e) => { S.backup = e.target.checked; renderPlan(); } }),
