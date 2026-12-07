@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=aad71dfdb7";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=aad71dfdb7";
-import { scan, apply, verify } from "./card.js?v=aad71dfdb7";
+import { unzip, sha256 } from "./unzip.js?v=76dd253fd3";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=76dd253fd3";
+import { scan, apply, verify } from "./card.js?v=76dd253fd3";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -73,7 +73,7 @@ function renderFirmwares(other = false) {
     },
   }, v)),
   el("button", { class: other ? "chosen" : "", onclick: () => renderFirmwares(true) }, "Other"),
-  other ? note(`These systems only run on firmware ${list.join(", ").replace(/, ([^,]*)$/, " or $1")}. Other firmware versions aren't supported yet.`, true) : null);
+  other ? note(`These systems only run on firmware ${list.join(", ").replace(/, ([^,]*)$/, " or $1")}. Other firmware versions aren't supported yet.`, true) : "");
 }
 
 // ---- step 2: what to install ----
