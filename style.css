@@ -1,4 +1,5 @@
-/* Beat Works' NIGHT theme (mpcseq/src/core/theme.c): the same nine roles, no other colours. */
+/* Beat Works' CARBON theme (mpcseq/src/core/theme.c): black, neutral greys; one accent, the OS's
+   orange pad hue. The same roles, no other colours. */
 @font-face {
   font-family: "Saira";
   src: url("fonts/Saira.ttf") format("truetype");
@@ -15,16 +16,16 @@
 }
 
 :root {
-  --bg: #11161a; --panel: #20292e; --raised: #2b383f; --line: #40515a;
-  --text: #f2f6f4; --dim: #aec0c6;
-  --accent: #b5f1cf; --shift: #ffd086; --alert: #ff8175;
+  --bg: #0b0b0b; --panel: #171717; --raised: #242424; --line: #3a3a3a;
+  --text: #f5f3ef; --dim: #a3a3a3;
+  --accent: #ffa424; --shift: #ffc76b; --alert: #ff6b5e;
   --radius: 12px;
   color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
 html {
-  background: var(--bg) radial-gradient(1100px 520px at 50% -180px, #1f3a33 0%, transparent 70%) no-repeat;
+  background: var(--bg);
   min-height: 100%;
 }
 body {
@@ -50,7 +51,7 @@ a { color: var(--accent); }
 .steps li.past { color: var(--text); }
 
 .panel {
-  background: linear-gradient(180deg, #243036 0%, var(--panel) 120px); border: 1px solid #2f3d44;
+  background: var(--panel); border: 1px solid #262626;
   border-radius: 16px; padding: 30px 32px; box-shadow: 0 24px 60px -30px #000;
 }
 
