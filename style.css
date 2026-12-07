@@ -66,6 +66,11 @@ select {
 .product .body { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px 16px; }
 .product .title { font-size: 19px; font-weight: 600; }
 .product .tagline, .product .meta { font-size: 15px; }
+.firmwares { display: flex; flex-direction: column; gap: 10px; max-width: 420px; }
+.firmwares button { text-align: left; font-size: 19px; padding: 14px 18px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.firmwares button .dim { font-size: 14px; font-weight: 400; }
+.firmwares button.chosen { border-color: var(--accent); }
+.product:disabled .title { color: var(--dim); }
 .versions { margin-top: 16px; font-size: 15px; color: var(--dim); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
 .own-zip { margin-top: 20px; font-size: 15px; }

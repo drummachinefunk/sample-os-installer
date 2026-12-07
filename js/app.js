@@ -1,14 +1,15 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=ad932fd976";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=ad932fd976";
-import { scan, apply, verify } from "./card.js?v=ad932fd976";
+import { unzip, sha256 } from "./unzip.js?v=82c126d2db";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=82c126d2db";
+import { scan, apply, verify } from "./card.js?v=82c126d2db";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
 
 const S = {
   index: null, // releases/releases.json
+  firmware: localStorage.getItem("firmware"), // the MPC's firmware, as the user said (remembered)
   chosen: null, // {title}: what step 1 picked
   loading: 0, // bumps on each choice, so an older download can't land late
   progress: 0, // download progress, 0..1
@@ -43,7 +44,7 @@ const onStep = (step) => !$(`main > [data-step=${step}]`).hidden;
 
 function show(step) {
   document.querySelectorAll("main > [data-step]").forEach((s) => { s.hidden = s.dataset.step !== step; });
-  const at = ["product", "connect", "plan"].indexOf(step === "work" || step === "done" ? "plan" : step);
+  const at = ["firmware", "product", "connect", "plan"].indexOf(step === "work" || step === "done" ? "plan" : step);
   document.querySelectorAll("#steps li").forEach((li, i) => {
     li.classList.toggle("now", i === at);
     li.classList.toggle("past", i < at);
@@ -51,33 +52,62 @@ function show(step) {
   window.scrollTo({ top: 0 });
 }
 
-// ---- step 1: what to install ----
+// ---- step 1: the MPC's firmware ----
+
+const is14 = () => /^1\.4\./.test(S.firmware || "");
+const supports = (release) => !release.firmware || release.firmware.includes(S.firmware);
+
+function renderFirmwares() {
+  const list = S.index?.firmware || ["1.3.0.12", "1.4.0.7", "1.4.0.8"];
+  $("#firmwares").replaceChildren(...list.map((v) => el("button", {
+    class: v === S.firmware ? "chosen" : "",
+    onclick: () => {
+      S.firmware = v;
+      localStorage.setItem("firmware", v);
+      renderFirmwares();
+      renderProducts();
+      show("product");
+    },
+  }, v)));
+}
+
+// ---- step 2: what to install ----
 
 async function loadIndex() {
-  const box = $("#products");
   try {
     const res = await fetch("releases/releases.json", { cache: "no-cache" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     S.index = await res.json();
   } catch (e) {
-    box.replaceChildren(note(`Couldn't load the list of releases (${e.message}). Reload the page to try again.`, true));
+    $("#products").replaceChildren(note(`Couldn't load the list of releases (${e.message}). Reload the page to try again.`, true));
     return;
   }
+  renderFirmwares();
+  renderProducts();
+}
+
+// Each product's newest release for this firmware; one without any is shown greyed out.
+function renderProducts() {
+  if (!S.index) return;
+  const box = $("#products");
   const tpl = $("#product-card");
   const older = [];
   box.replaceChildren();
   for (const product of S.index.products) {
-    const latest = product.releases[0];
-    if (!latest) continue;
+    const fits = product.releases.filter(supports);
+    const latest = fits[0];
+    if (!product.releases.length) continue;
     const card = tpl.content.firstElementChild.cloneNode(true);
     card.querySelector("img").src = product.image;
     card.querySelector(".title").textContent = product.title;
     card.querySelector(".tagline").textContent = product.tagline;
-    card.querySelector(".meta").textContent = `Version ${latest.version}`;
-    card.addEventListener("click", () => chooseRelease(product, latest));
+    card.querySelector(".meta").textContent = latest ? `Version ${latest.version}` : `Not for firmware ${S.firmware}`;
+    card.disabled = !latest;
+    if (latest) card.addEventListener("click", () => chooseRelease(product, latest));
     box.append(card);
-    for (const r of product.releases.slice(1)) older.push([product, r]);
+    for (const r of fits.slice(1)) older.push([product, r]);
   }
+  document.querySelector(".versions")?.remove();
   if (older.length) {
     const select = el("select", { "aria-label": "Older version" }, el("option", { value: "" }, "Choose…"),
       older.map(([p, r], i) => el("option", { value: i }, `${p.title} ${r.version}`)));
@@ -356,10 +386,14 @@ async function run(kind, r, files, pkg) {
     el("ol", { class: "how" },
       el("li", {}, "Eject ", el("b", {}, S.card.name || "the card"), " on this computer (Finder or File Explorer)."),
       el("li", {}, "If the MPC is connected, turn off SD Card Access on it. If you used a card reader, put the card back in the MPC."),
-      kind === "remove" ? null : el("li", {}, "Restart the MPC. ", r.mode === "sampleboot"
-        ? `In the SampleBoot menu, turn the encoder to ${pkg.title}${kept ? ` (or ${kept})` : ""} and push it. `
-        : "", "On firmware 1.4, Developer Mode has to be on, and the MPC asks before starting.")),
-    el("div", { class: "actions" }, button("Done", () => { S.root = S.card = null; show("product"); }, "link")));
+      kind === "remove" || !is14() ? null : el("li", {}, "If Developer Mode isn't on yet: hold SHIFT and press PAD 8 (MIDI Config), and under ",
+        el("b", {}, "Dev Enhancements (Beta)"), " turn on ", el("b", {}, "Developer Mode"),
+        ". Firmware 1.4 only runs a card's system with it on (the MPC records that it was turned on)."),
+      kind === "remove" ? null : el("li", {}, "Restart the MPC. ",
+        is14() ? "It asks whether to run the script on the card: choose Yes. "
+        : r.mode === "sampleboot" ? "" : `It asks "Start ${pkg.title}?": choose Start. `,
+        r.mode === "sampleboot" ? `In the SampleBoot menu, turn the encoder to ${pkg.title}${kept ? ` (or ${kept})` : ""} and push it.` : "")),
+    el("div", { class: "actions" }, button("Done", () => { S.root = S.card = null; show("firmware"); }, "link")));
   show("done");
 }
 
@@ -372,6 +406,7 @@ if (!canWrite) {
   $("#pick").addEventListener("click", pickCard);
   document.querySelectorAll("[data-back]").forEach((b) => b.addEventListener("click", () => show(b.dataset.back)));
   setupDrop();
-  show("product");
+  renderFirmwares();
+  show("firmware");
   loadIndex();
 }

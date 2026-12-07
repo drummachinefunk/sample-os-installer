@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MPC Sample OS installer</title>
 <meta name="description" content="Install Beat Works, Mix Works and SampleBoot on the Akai MPC Sample, from Chrome or Edge.">
-<link rel="stylesheet" href="style.css?v=ad932fd976">
-<script type="module" src="js/app.js?v=ad932fd976"></script>
+<link rel="stylesheet" href="style.css?v=82c126d2db">
+<script type="module" src="js/app.js?v=82c126d2db"></script>
 </head>
 <body>
 <header class="top">
   <div class="brand">MPC Sample OS <span class="dim">installer</span></div>
   <ol class="steps" id="steps" hidden>
+    <li data-step="firmware">Firmware</li>
     <li data-step="product">System</li>
     <li data-step="connect">Connect</li>
     <li data-step="plan">Install</li>
@@ -22,6 +23,11 @@
   <section class="panel" id="unsupported" hidden>
     <h1>Open this page in Chrome or Edge</h1>
     <p>The installer needs Chrome or Edge on a computer.</p>
+  </section>
+
+  <section class="panel" data-step="firmware" hidden>
+    <h1>Which firmware is on your MPC Sample?</h1>
+    <div id="firmwares" class="firmwares"></div>
   </section>
 
   <section class="panel" data-step="product" hidden>
@@ -35,6 +41,7 @@
         <span>Drop a <code>…-sdcard.zip</code> here, or click to choose one.</span>
       </label>
     </details>
+    <div class="actions"><button class="link" data-back="firmware">Back</button></div>
   </section>
 
   <section class="panel" data-step="connect" hidden>

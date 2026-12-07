@@ -24,6 +24,7 @@ import zipfile
 
 SITE = pathlib.Path(__file__).resolve().parents[1]
 INDEX = SITE / "releases" / "releases.json"
+FIRMWARE = ["1.3.0.12", "1.4.0.7", "1.4.0.8"]  # what the page asks about (releases.json "firmware")
 PRODUCTS = {
     "beatworks": {"title": "Beat Works", "tagline": "Sampler and sequencer: 64 pads, 64 sequences, synths, mixer, DJ mode",
                   "image": "img/beatworks.png"},
@@ -85,7 +86,7 @@ def main() -> int:
         if need not in names:
             sys.exit(f"{args.zip} has no {need}: not a {args.product} card zip")
 
-    index = json.loads(INDEX.read_text()) if INDEX.exists() else {"products": []}
+    index = json.loads(INDEX.read_text()) if INDEX.exists() else {"firmware": FIRMWARE, "products": []}
     product = next((p for p in index["products"] if p["id"] == args.product), None)
     if product is None:
         product = {"id": args.product, **PRODUCTS[args.product], "releases": []}
@@ -104,7 +105,7 @@ def main() -> int:
         "zip": rel.as_posix(),
         "size": len(data),
         "sha256": hashlib.sha256(data).hexdigest(),
-        "firmware": "1.3.0.12, or 1.4 with Developer Mode on",
+        "firmware": index.get("firmware", FIRMWARE),  # narrow by hand if a release doesn't run on one
         "notes": args.notes,
     }
     if old:
