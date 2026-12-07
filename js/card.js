@@ -31,7 +31,20 @@ async function readJson(dir, name) {
 // install}], install, autorunJson}
 export async function scan(root) {
   const card = { name: root.name, top: await list(root), autorun: null, sampleboot: false, mods: [],
-    install: null, autorunJson: null };
+    install: null, autorunJson: null, moving: [] };
+  // Systems an install stopped moving into SampleBoot's menu (plan.js: MOVE_PREFIX).
+  for (const e of card.top) {
+    if (e.kind !== "directory" || !e.name.startsWith("SAMPLEBOOT-MOVE-")) continue;
+    const o = { name: e.name, autorun: [], install: null, autorunJson: null, sampleBootTxt: null };
+    const inner = await child(await root.getDirectoryHandle(e.name), "autorun", "directory");
+    if (inner) {
+      o.autorun = await list(inner);
+      o.install = await readJson(inner, "install.json");
+      o.autorunJson = await readText(inner, "autorun.json");
+      o.sampleBootTxt = await readText(inner, "sampleboot.txt");
+    }
+    card.moving.push(o);
+  }
   const autorun = await child(root, "autorun", "directory");
   if (!autorun) return card;
   card.autorun = await list(autorun);
@@ -161,6 +174,51 @@ async function dropTwins(root, paths) {
   }
 }
 
+// Every file under a (skipping "._" twins) with the same bytes under b.
+async function sameTree(a, b) {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "file") {
+    const [x, y] = await Promise.all([a, b].map(async (h) => new Uint8Array(await (await h.getFile()).arrayBuffer())));
+    return x.length === y.length && x.every((v, i) => v === y[i]);
+  }
+  for await (const [name, h] of a.entries()) {
+    if (APPLE_DOUBLE.test(name)) continue;
+    const other = (await child(b, name, h.kind));
+    if (!other || !(await sameTree(h, other))) return false;
+  }
+  return true;
+}
+
+// Moves from -> to; never over something: a target that exists stops it before anything changes.
+// Without the browser's move(): a copy, checked byte for byte, then the original is removed. A
+// copy that fails or differs is taken off again (it is only ours); the original stays.
+async function moveSafely(root, h, from, to) {
+  if (await lookup(root, to)) {
+    throw Object.assign(new Error(`${to} already exists on the card; nothing was moved`), { name: "TargetExists" });
+  }
+  if (await rename(root, h, to)) return;
+  let ok = false;
+  try {
+    await copyTree(h, root, to);
+    const copy = await lookup(root, to);
+    ok = !!copy && (await sameTree(h, copy));
+  } catch (e) {
+    await remove(root, to).catch(() => {});
+    throw e;
+  }
+  if (!ok) {
+    await remove(root, to).catch(() => {});
+    throw new Error(`copying ${from} to ${to} didn't read back the same; ${from} is unchanged`);
+  }
+  await remove(root, from);
+}
+
+// A folder with nothing in it but macOS's leftovers ("._" twins, .DS_Store).
+async function emptyish(dir) {
+  for await (const [name] of dir.entries()) if (!APPLE_DOUBLE.test(name) && name !== ".DS_Store") return false;
+  return true;
+}
+
 // files: Map zip path -> {bytes, sha}. onStep(i, count, action, outcome).
 // Returns [{path, sha}] of everything written, for verify().
 export async function apply(root, actions, files, onStep = () => {}) {
@@ -182,14 +240,16 @@ export async function apply(root, actions, files, onStep = () => {}) {
     } else if (a.op === "move") {
       const h = await lookup(root, a.from);
       if (!h) outcome = "missing";
-      else if (!(await rename(root, h, a.to))) {
-        // No move() in this browser, or it refused: copy, then remove the original once copied.
-        await copyTree(h, root, a.to);
-        await remove(root, a.from);
-      }
-    } else if (a.op === "remove") {
-      if (await lookup(root, a.path)) await remove(root, a.path);
-      else outcome = "missing";
+      else await moveSafely(root, h, a.from, a.to);
+    } else if (a.op === "remove-file") {
+      // one file of ours: never a folder
+      const h = await lookup(root, a.path);
+      if (h?.kind === "file") await remove(root, a.path);
+      else outcome = h ? "kept" : "missing";
+    } else if (a.op === "remove-dir-if-empty") {
+      const h = await lookup(root, a.path);
+      if (h?.kind === "directory" && (await emptyish(h))) await remove(root, a.path);
+      else outcome = h ? "kept" : "missing";
     } else {
       throw new Error(`unknown step ${a.op}`);
     }

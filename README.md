@@ -53,6 +53,12 @@ Old releases stay in the version menu. Don't change a published zip: add a new v
   moves into the menu.
 - **User data** (`BEATWORKS/`, `MIXWORKS/`, `chords/`): never replaced. Licence files are updated,
   and read-me files are added only if missing.
+- **Nothing of the user's is deleted.** Remove takes off only the files the install wrote (listed
+  in `install.json`), then the folder if nothing else is in it. A leftover `autorun.sh` is renamed
+  `autorun.sh-before-<product>-<date>`. A move never lands on something that exists, and without
+  the browser's `move()` the copy is checked byte for byte before the original goes. A system left
+  in `SAMPLEBOOT-MOVE-<date>/` by a stopped install goes into SampleBoot's menu on the next install.
+  `test/card.test.mjs` checks every case: every file on the card before is still there after.
 - **Write order:** data, then the program and scripts, then `autorun.json` and `autorun.check`,
   which are what make it start, and `install.json` last. Each file is committed whole (a swap file).
 

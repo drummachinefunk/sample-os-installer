@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=b893a51de5";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=b893a51de5";
-import { scan, apply, verify } from "./card.js?v=b893a51de5";
+import { unzip, sha256 } from "./unzip.js?v=72d3149239";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=72d3149239";
+import { scan, apply, verify } from "./card.js?v=72d3149239";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -340,7 +340,7 @@ function renderPlan() {
     "Chrome may ask about .sh files: they are the scripts the MPC starts the system with. Allow them to finish the install."));
 
   const canInstall = !r.blocked && !sbWaiting && (!r.confirm || S.confirmed);
-  const remove = planRemove(S.card, pkg.id);
+  const remove = planRemove(S.card, pkg.id, pkg);
   const files = withSB && S.sb.ready ? new Map([...S.ready.files, ...S.sb.ready.files]) : S.ready.files;
   parts.push(el("div", { class: "actions" },
     el("button", { class: "primary", disabled: !canInstall, onclick: () => run("install", r, files, pkg) },
@@ -362,10 +362,12 @@ async function run(kind, r, files, pkg) {
   line.textContent = "";
   show("work");
   let failed = null, bad = [];
+  const keptDirs = []; // folders Remove left: something not ours is in them
   try {
-    const written = await apply(S.root, r.actions, files, (i, n, a) => {
+    const written = await apply(S.root, r.actions, files, (i, n, a, outcome) => {
       bar.style.width = `${(i / n) * 100}%`;
       line.textContent = a.path || a.from;
+      if (a.op === "remove-dir-if-empty" && outcome === "kept") keptDirs.push(a.path);
     });
     if (written.length) {
       $("#work-title").textContent = "Checking…";
@@ -407,6 +409,9 @@ async function run(kind, r, files, pkg) {
         : el("li", {}, "Restart the MPC. ",
           r.mode === "sampleboot" ? `In the SampleBoot menu, turn the encoder to ${pkg.title}${kept ? ` (or ${kept})` : ""} and push it.`
           : `It asks "Start ${pkg.title}?": choose Start.`)),
+    keptDirs.length ? el("p", { class: "dim small" },
+      `Files on the card that weren't from ${pkg.title} are kept in `,
+      el("code", {}, keptDirs.sort((a, b) => a.length - b.length)[0] + "/"), ".") : "",
     el("div", { class: "actions" }, button("Install something else", () => { S.root = S.card = null; show("firmware"); })));
   show("done", true);
 }

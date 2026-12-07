@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Web installer for Beat Works and Mix Works on the Akai MPC Sample (GitHub Pages site).",
   "scripts": {
-    "test": "python3 tools/stamp.py --check && node --test test/*.test.mjs",
+    "test": "python3 tools/stamp.py --check && for f in js/*.js; do node --check $f || exit 1; done && node --test test/*.test.mjs",
     "serve": "python3 -m http.server 8000"
   }
 }

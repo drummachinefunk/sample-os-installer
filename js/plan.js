@@ -8,6 +8,9 @@
 // A card is the snapshot card.js's scan() takes (see scan() there for the shape).
 
 export const BACKUP_PREFIX = "OS-BACKUP-";
+// A system on its way into SampleBoot's menu. Left at the top only if an install stopped
+// halfway; the next install with SampleBoot finishes the move.
+export const MOVE_PREFIX = "SAMPLEBOOT-MOVE-";
 const JUNK = /(^|\/)(__MACOSX\/|\.DS_Store$|\._)/;
 const RUNNER_LAST = new Set(["autorun.json", "autorun.check"]); // written last: they make it run
 // Top-level names the MPC Sample (stock or a custom OS) leaves on a card.
@@ -66,19 +69,19 @@ const menuName = (name) => (name === "another system" ? "Previous system" : name
 // anew. Returns the steps, and the card as plan() should then see it.
 function sampleBootSteps(card, pkg, sb, now) {
   const steps = [];
-  const tmp = `SAMPLEBOOT-MOVE-${stamp(now)}`;
-  let kept = null, replaced = false;
-  if (card.autorun?.length) {
-    if (topIsMine(card, pkg.id)) {
-      replaced = true;
-      steps.push({ op: "remove", path: "autorun" });
-      if (has(card.top, "autorun.sh", "file")) steps.push({ op: "remove", path: "autorun.sh" });
-    } else {
-      kept = menuName(otherSystemName(card));
-      steps.push({ op: "move", from: "autorun", to: `${tmp}/autorun` });
-      if (has(card.top, "autorun.sh", "file")) steps.push({ op: "move", from: "autorun.sh", to: `${tmp}/autorun.sh` });
-    }
+  const tmp = `${MOVE_PREFIX}${stamp(now)}`;
+  let kept = null, replaced = false, into = null;
+  const mine = card.autorun?.length && topIsMine(card, pkg.id);
+  if (mine || (card.autorun?.length && startable(card))) {
+    // A system at the top, ours or another: into the menu whole, as its release was. Ours is
+    // then updated there, so nothing in its folder (logs, projects) is lost.
+    replaced = !!mine;
+    into = mine ? menuName(pkg.title) : menuName(otherSystemName(card));
+    if (!mine) kept = into;
+    steps.push({ op: "move", from: "autorun", to: `${tmp}/autorun` });
+    if (has(card.top, "autorun.sh", "file")) steps.push({ op: "move", from: "autorun.sh", to: `${tmp}/autorun.sh` });
   } else if (has(card.top, "autorun.sh", "file")) {
+    // No system (no autorun/, or only leftover files: those stay where they are).
     steps.push({ op: "move", from: "autorun.sh", to: `autorun.sh-before-sampleboot-${stamp(now)}` });
   }
   // SampleBoot itself: its folder, then its runner, the top-level autorun.sh last.
@@ -87,18 +90,19 @@ function sampleBootSteps(card, pkg, sb, now) {
   steps.push(...writes.filter((a) => !order.includes(a.path)),
     ...order.map((p) => writes.find((a) => a.path === p)));
   const mods = [];
-  if (kept) {
-    steps.push({ op: "move", from: tmp, to: `autorun/mods/${kept}` });
-    mods.push({ name: kept, files: ["autorun"], inner: card.autorun.map((e) => e.name), install: null });
+  if (into) {
+    steps.push({ op: "move", from: tmp, to: `autorun/mods/${into}` });
+    mods.push({ name: into, files: ["autorun"], inner: card.autorun.map((e) => e.name), install: card.install });
   }
   const after = { ...card, sampleboot: true, autorun: [{ name: "mods", kind: "directory" }, { name: "sampleboot", kind: "directory" }],
     mods, install: null, autorunJson: null };
   return { steps, after, kept, replaced };
 }
 
+// To the second: a Try again a moment later never meets the folder of the first try.
 function stamp(now) {
   const z = (n) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${z(now.getMonth() + 1)}-${z(now.getDate())}-${z(now.getHours())}${z(now.getMinutes())}`;
+  return `${now.getFullYear()}-${z(now.getMonth() + 1)}-${z(now.getDate())}-${z(now.getHours())}${z(now.getMinutes())}${z(now.getSeconds())}`;
 }
 
 // Programs whose file name isn't the name people know them by.
@@ -129,6 +133,9 @@ const isMine = (m, id) => m.files.includes(id) || !!m.inner?.includes(id) || m.i
 const topIsMine = (card, id) => has(card.autorun, id, "file") || (!!card.autorun?.length && card.install?.product === id);
 
 const has = (list, name, kind) => !!list?.some((e) => e.name === name && (!kind || e.kind === kind));
+// An autorun/ that starts something: without autorun.sh or autorun.json it holds only leftover
+// files (logs, projects), which are not a system.
+const startable = (card) => !!card.install || !!card.autorun?.some((e) => e.kind === "file" && /^autorun\.(sh|json)$/.test(e.name));
 
 // Checks that apply whatever is installed: the wrong folder picked.
 function checkFolder(card) {
@@ -181,11 +188,20 @@ export function plan(card, pkg, opts = {}) {
   }
 
   if (card.sampleboot) {
+    // A move into the menu that an earlier install didn't finish: finish it.
+    const mods = [...card.mods];
+    for (const o of card.moving || []) {
+      let name = menuName(otherSystemName(o)), n = 2;
+      const base = name;
+      while (mods.some((m) => m.name === name)) name = `${base} ${n++}`;
+      result.actions.push({ op: "move", from: o.name, to: `autorun/mods/${name}` });
+      mods.push({ name, files: ["autorun"], inner: (o.autorun || []).map((e) => e.name), install: o.install });
+    }
     // A system's files are in mods/<name>/, or in mods/<name>/autorun/ for a release copied as it is.
-    const mine = card.mods.find((m) => isMine(m, pkg.id));
+    const mine = mods.find((m) => isMine(m, pkg.id));
     let name = mine ? mine.name : pkg.title;
-    if (!mine && card.mods.some((m) => m.name === name)) name = `${pkg.title} ${pkg.version}`;
-    if (!mine && card.mods.some((m) => m.name === name)) {
+    if (!mine && mods.some((m) => m.name === name)) name = `${pkg.title} ${pkg.version}`;
+    if (!mine && mods.some((m) => m.name === name)) {
       return { ...result, blocked: `SampleBoot already has a folder "autorun/mods/${name}" that isn't ${pkg.title}. Rename it and try again.` };
     }
     result.folder = `autorun/mods/${name}/${mine && !mine.files.includes(pkg.id) ? "autorun/" : ""}`;
@@ -196,10 +212,9 @@ export function plan(card, pkg, opts = {}) {
   } else if (card.autorun?.length) {
     // Without autorun.sh or autorun.json the folder starts nothing (leftover data, logs): not a
     // system, so it's installed over and those files stay.
-    const startable = card.install || card.autorun.some((e) => e.kind === "file" && /^autorun\.(sh|json)$/.test(e.name));
     if (topIsMine(card, pkg.id)) {
       result.installed = { version: card.install?.version || "unknown", folder: "autorun/" };
-    } else if (startable) {
+    } else if (startable(card)) {
       result.otherSystem = otherSystemName(card);
       result.backupFolder = BACKUP_PREFIX + stamp(now);
       if (!opts.backup) {
@@ -213,13 +228,24 @@ export function plan(card, pkg, opts = {}) {
     }
   }
 
+  // An autorun.sh at the top that starts nothing of ours (leftover, or another system's without
+  // its folder): kept under another name, not written over.
+  if (!card.sampleboot && !result.installed && !result.backupFolder && has(card.top, "autorun.sh", "file")) {
+    result.actions.push({ op: "move", from: "autorun.sh", to: `autorun.sh-before-${pkg.id}-${stamp(now)}` });
+  }
+
+  // The 1.4 entry next to the folder: the card's top, or mods/<name>/ for a release copied as it
+  // is (none for a plain menu folder: SampleBoot's own top-level autorun.sh starts its menu).
+  const entry = !card.sampleboot ? "autorun.sh" : result.folder.endsWith("/autorun/") ? result.folder.replace(/autorun\/$/, "autorun.sh") : null;
   const data = [], runner = [], last = [];
+  const ours = [];
   for (const f of pkg.files) {
     if (f.path === "autorun.sh") {
-      if (card.sampleboot) continue; // SampleBoot's own top-level autorun.sh starts its menu
-      runner.push({ op: "write", src: f.path, path: f.path });
+      if (!entry) continue;
+      runner.push({ op: "write", src: f.path, path: entry });
     } else if (f.path.startsWith("autorun/")) {
       const rel = f.path.slice("autorun/".length);
+      ours.push(rel);
       (RUNNER_LAST.has(rel) ? last : runner).push({ op: "write", src: f.path, path: result.folder + rel });
     } else if (/(^|\/)licenses\//.test(f.path)) {
       data.push({ op: "write", src: f.path, path: f.path });
@@ -231,21 +257,46 @@ export function plan(card, pkg, opts = {}) {
   result.actions.push(...data, ...runner, ...last, {
     op: "write-text",
     path: result.folder + "install.json",
+    // files: what Remove takes off again (in the folder; plus the entry beside it). Nothing else.
     text: JSON.stringify({ product: pkg.id, title: pkg.title, version: pkg.version,
-      installed: now.toISOString(), by: "web installer" }, null, 2) + "\n",
+      installed: now.toISOString(), by: "web installer", files: [...ours, "install.json"] }, null, 2) + "\n",
   });
   return result;
 }
 
-// Taking the product off the card: its autorun folder (and the top-level autorun.sh), never
-// its data folder.
-export function planRemove(card, id) {
+// Taking the product off the card: only the files it put there (install.json's list, and the
+// package's own names for installs from before that list), the entry autorun.sh beside its
+// folder, then its folders if nothing else is left in them. Anything else (projects, logs,
+// another system's files) stays. Never its data folder.
+export function planRemove(card, id, pkg) {
+  let folder, install, entry, outer = null;
   if (card.sampleboot) {
     const mine = card.mods.find((m) => isMine(m, id));
-    return mine ? [{ op: "remove", path: `autorun/mods/${mine.name}` }] : [];
+    if (!mine) return [];
+    outer = `autorun/mods/${mine.name}`;
+    const inner = !mine.files.includes(id) && !!mine.inner;
+    folder = inner ? `${outer}/autorun` : outer;
+    entry = inner && mine.files.includes("autorun.sh") ? `${outer}/autorun.sh` : null;
+    install = mine.install;
+  } else {
+    if (!card.autorun?.length || !topIsMine(card, id)) return [];
+    folder = "autorun";
+    entry = has(card.top, "autorun.sh", "file") ? "autorun.sh" : null;
+    install = card.install;
   }
-  if (!topIsMine(card, id)) return [];
-  const steps = [{ op: "remove", path: "autorun" }];
-  if (has(card.top, "autorun.sh", "file")) steps.push({ op: "remove", path: "autorun.sh" });
+  const names = new Set(["install.json", ...(Array.isArray(install?.files) ? install.files : [])]);
+  for (const f of pkg?.files || []) if (f.path.startsWith("autorun/")) names.add(f.path.slice("autorun/".length));
+  names.add(id);
+  // install.json is a file on the card: take only plain names inside the folder from it.
+  const safe = [...names].filter((n) => typeof n === "string" && n.split("/").every((x) => x && x !== "." && x !== "..")).sort();
+  const steps = safe.map((n) => ({ op: "remove-file", path: `${folder}/${n}` }));
+  if (entry) steps.push({ op: "remove-file", path: entry });
+  const dirs = new Set([folder]);
+  for (const n of safe) {
+    const p = n.split("/");
+    for (let i = p.length - 1; i > 0; i--) dirs.add(`${folder}/${p.slice(0, i).join("/")}`);
+  }
+  if (outer && outer !== folder) dirs.add(outer);
+  for (const d of [...dirs].sort((a, b) => b.length - a.length)) steps.push({ op: "remove-dir-if-empty", path: d });
   return steps;
 }
