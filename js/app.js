@@ -82,8 +82,11 @@ async function loadIndex() {
       if (S.chosen?.product === product) chooseRelease(product, product.releases[select.value], card);
     });
     showMeta();
+    // Chrome and Edge fetch the zip in the background on Choose; the link is only for
+    // browsers that can't write to the card, which copy it by hand.
     const choose = card.querySelector(".choose");
     if (!canWrite) choose.hidden = true;
+    else card.querySelector(".download").hidden = true;
     choose.addEventListener("click", () => chooseRelease(product, product.releases[select.value], card));
     box.append(card);
   }
