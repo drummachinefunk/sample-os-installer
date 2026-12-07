@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=03a5ed8612";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=03a5ed8612";
-import { scan, apply, verify } from "./card.js?v=03a5ed8612";
+import { unzip, sha256 } from "./unzip.js?v=438fc51c1b";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=438fc51c1b";
+import { scan, apply, verify } from "./card.js?v=438fc51c1b";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -57,10 +57,10 @@ function show(step) {
 const is14 = () => /^1\.4\./.test(S.firmware || "");
 const supports = (release) => !release.firmware || release.firmware.includes(S.firmware);
 
-function renderFirmwares() {
+function renderFirmwares(other = false) {
   const list = S.index?.firmware || ["1.3.0.12", "1.4.0.7", "1.4.0.8"];
   $("#firmwares").replaceChildren(...list.map((v) => el("button", {
-    class: v === S.firmware ? "chosen" : "",
+    class: v === S.firmware && !other ? "chosen" : "",
     onclick: () => {
       S.firmware = v;
       localStorage.setItem("firmware", v);
@@ -68,7 +68,9 @@ function renderFirmwares() {
       renderProducts();
       show("product");
     },
-  }, v)));
+  }, v)),
+  el("button", { class: other ? "chosen" : "", onclick: () => renderFirmwares(true) }, "Other"),
+  other ? note(`These systems only run on firmware ${list.join(", ").replace(/, ([^,]*)$/, " or $1")}. Other firmware versions aren't supported yet.`, true) : null);
 }
 
 // ---- step 2: what to install ----
