@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=6095a0da81";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=6095a0da81";
-import { scan, apply, verify } from "./card.js?v=6095a0da81";
+import { unzip, sha256 } from "./unzip.js?v=e28ca83eb7";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=e28ca83eb7";
+import { scan, apply, verify } from "./card.js?v=e28ca83eb7";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -355,26 +355,20 @@ function renderPlan() {
 
 async function run(kind, r, files, pkg) {
   $("#work-title").textContent = kind === "remove" ? `Removing ${pkg.title}…` : `Installing ${pkg.title}…`;
-  const bar = $("#bar"), line = $("#work-line");
-  bar.parentElement.classList.remove("verify");
-  bar.style.width = "0";
-  line.textContent = "";
+  // One bar for writing and checking, nothing about files: just that it is going.
+  const bar = $("#bar");
+  const progress = (part) => { bar.style.width = `${part * 100}%`; };
+  progress(0);
   show("work");
   let failed = null, bad = [];
   const keptDirs = []; // folders Remove left: something not ours is in them
   try {
     const written = await apply(S.root, r.actions, files, (i, n, a, outcome) => {
-      bar.style.width = `${(i / n) * 100}%`;
-      line.textContent = a.path || a.from;
+      progress((i / n) * (kind === "remove" ? 1 : 0.85));
       if (a.op === "remove-dir-if-empty" && outcome === "kept") keptDirs.push(a.path);
     });
     if (written.length) {
-      $("#work-title").textContent = "Checking…";
-      bar.parentElement.classList.add("verify");
-      bad = await verify(S.root, written, sha256, (i, n, path) => {
-        bar.style.width = `${(i / n) * 100}%`;
-        line.textContent = path;
-      });
+      bad = await verify(S.root, written, sha256, (i, n) => progress(0.85 + (i / n) * 0.15));
     }
   } catch (e) {
     failed = e;

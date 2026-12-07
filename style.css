@@ -128,7 +128,6 @@ select {
 
 .progress { height: 10px; background: var(--raised); border-radius: 5px; overflow: hidden; margin: 8px 0 12px; }
 .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .1s; }
-.progress.verify > div { background: var(--shift); }
 
 .big-ok { color: var(--accent); }
 .panel h1 { font: 700 28px/1.15 "Saira", sans-serif; font-stretch: 92%; }
