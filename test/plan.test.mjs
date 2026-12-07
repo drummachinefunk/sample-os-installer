@@ -183,3 +183,9 @@ test("other OS names, from what their autorun says", () => {
   assert.equal(name({ autorun: [f("tracker"), f("autorun.sh")] }), "Tracker");
   assert.equal(name({}), "another system");
 });
+
+test("an autorun folder that starts nothing (leftover data) isn't another system", () => {
+  const r = plan(card({ top: [f("autorun.sh"), d("autorun")], autorun: [f("beatworks.log"), d("projects"), d("samples")] }), pkg, { now });
+  assert.equal(r.otherSystem, null);
+  assert.equal(r.blocked, null);
+});

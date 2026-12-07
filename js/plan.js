@@ -194,9 +194,12 @@ export function plan(card, pkg, opts = {}) {
       result.warnings.push("mpcqol.conf (SampQOL's settings) is on the card. SampleBoot mounts it for every system, and then SD Card Access in Beat Works can't hand the card over. If it says IN USE, set ROOT_FILES=\"\" in autorun/sampleboot/sampleboot.conf.");
     }
   } else if (card.autorun?.length) {
+    // Without autorun.sh or autorun.json the folder starts nothing (leftover data, logs): not a
+    // system, so it's installed over and those files stay.
+    const startable = card.install || card.autorun.some((e) => e.kind === "file" && /^autorun\.(sh|json)$/.test(e.name));
     if (topIsMine(card, pkg.id)) {
       result.installed = { version: card.install?.version || "unknown", folder: "autorun/" };
-    } else {
+    } else if (startable) {
       result.otherSystem = otherSystemName(card);
       result.backupFolder = BACKUP_PREFIX + stamp(now);
       if (!opts.backup) {

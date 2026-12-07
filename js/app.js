@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=206e3e303f";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=206e3e303f";
-import { scan, apply, verify } from "./card.js?v=206e3e303f";
+import { unzip, sha256 } from "./unzip.js?v=562a242b33";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=562a242b33";
+import { scan, apply, verify } from "./card.js?v=562a242b33";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -296,7 +296,8 @@ function renderPlan() {
   if (otherFound) {
     // Another OS at the top level: SampleBoot (both kept, chosen at power-on) or a backup of it.
     const other = base.otherSystem === "another system" ? "the other OS" : base.otherSystem;
-    parts.push(el("p", {}, base.otherSystem === "another system" ? "Another custom OS has been found" : `Another custom OS, ${base.otherSystem}, has been found`, " at the root of the card. To keep the option to switch between installed custom OSes we suggest adding SampleBoot, which lets you select what system you want to use, including the stock one."),
+    parts.push(el("p", {}, base.otherSystem === "another system" ? "This card already has another custom OS." : ["This card already has ", el("b", {}, base.otherSystem), "."],
+      ` To keep it next to ${pkg.title}, we suggest adding SampleBoot: at power-on it lets you choose which system to start, including the stock one.`),
       el("div", { class: "options" },
         option(withSB, () => { S.sampleboot = true; S.backup = false; renderPlan(); },
           "Install SampleBoot", `${capital(other)}, ${pkg.title} and the stock OS will be in its menu.`),
