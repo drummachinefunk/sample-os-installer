@@ -71,7 +71,6 @@ select {
 .product .body { padding: 14px 16px 16px; }
 .product .row { display: flex; gap: 10px; margin: 12px 0 6px; }
 .product .meta { font-size: 14px; margin: 0; }
-.product .download { font-size: 14px; }
 
 .own-zip { margin-top: 16px; }
 .own-zip summary { cursor: pointer; color: var(--dim); }
