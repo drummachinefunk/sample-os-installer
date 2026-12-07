@@ -1,26 +1,15 @@
 <!-- The page's markup. index.html loads it for the current version (see index.html). -->
 <header class="top">
-  <a class="logo" href="https://drummachinefunk.com" aria-label="Drum Machine Funk"><img src="img/dmf.svg" alt="DMF"></a>
-  <span class="tag">for the MPC Sample</span>
+  <a class="logo" href="https://drummachinefunk.com"><img src="img/dmf.svg" alt="DMF"></a>
+  <div class="brand">MPC Sample OS <span class="dim">installer</span></div>
 </header>
-
-<section class="hero">
-  <div class="pads" aria-hidden="true">
-    <i style="--c:#b5f1cf"></i><i class="off" style="--c:#ff4b3e"></i><i class="off" style="--c:#ff4b3e"></i><i style="--c:#ff4b3e"></i>
-    <i class="off" style="--c:#ffa424"></i><i class="off" style="--c:#ffa424"></i><i style="--c:#b5f1cf"></i><i class="off" style="--c:#ffa424"></i>
-    <i style="--c:#b5f1cf"></i><i class="off" style="--c:#d6e23a"></i><i style="--c:#d6e23a"></i><i class="off" style="--c:#4fd66b"></i>
-    <i class="off" style="--c:#4fd66b"></i><i style="--c:#4fd66b"></i><i class="off" style="--c:#4fd66b"></i><i class="off" style="--c:#4fd66b"></i>
-  </div>
-  <h1 class="display">MPC Sample OS installer</h1>
-  <p class="lede">Put Beat Works, Mix Works and the SampleBoot menu on your MPC Sample, straight from this browser.</p>
-  <ol class="steps" id="steps" hidden>
-    <li data-step="firmware">Firmware</li>
-    <li data-step="product">System</li>
-    <li data-step="connect">Connect</li>
-    <li data-step="plan">Install</li>
-    <li data-step="done">Done</li>
-  </ol>
-</section>
+<ol class="steps" id="steps" hidden>
+  <li data-step="firmware">Firmware</li>
+  <li data-step="product">System</li>
+  <li data-step="connect">Connect</li>
+  <li data-step="plan">Install</li>
+  <li data-step="done">Done</li>
+</ol>
 
 <main>
   <section class="panel" id="unsupported" hidden>
@@ -77,12 +66,6 @@
     <div id="done"></div>
   </section>
 </main>
-
-<footer class="foot">
-  <img src="img/dmf.svg" alt="" class="foot-logo">
-  <p>Beat Works and Mix Works are made by Drum Machine Funk. <a href="https://sampleboot.com">SampleBoot</a> is by pxcm, MIT licence.
-    Not affiliated with Akai Professional. Nothing on your card leaves this computer.</p>
-</footer>
 
 <template id="product-card">
   <button class="product" type="button">
