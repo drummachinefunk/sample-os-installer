@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=562a242b33";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=562a242b33";
-import { scan, apply, verify } from "./card.js?v=562a242b33";
+import { unzip, sha256 } from "./unzip.js?v=b893a51de5";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=b893a51de5";
+import { scan, apply, verify } from "./card.js?v=b893a51de5";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -336,6 +336,8 @@ function renderPlan() {
         el("span", {}, "Yes, this is the MPC's card")));
   }
   for (const w of r.warnings) parts.push(note(w));
+  if (!r.blocked) parts.push(el("p", { class: "dim small" },
+    "Chrome may ask about .sh files: they are the scripts the MPC starts the system with. Allow them to finish the install."));
 
   const canInstall = !r.blocked && !sbWaiting && (!r.confirm || S.confirmed);
   const remove = planRemove(S.card, pkg.id);

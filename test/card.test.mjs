@@ -185,3 +185,37 @@ test("macOS twins: Remove finishes, and our writes leave none behind", async () 
   assert.ok(get(root, "autorun/sampleboot/sampleboot.sh"));
   assert.equal(r.mode, "sampleboot");
 });
+
+test("Chrome refuses the .sh files: the install fails, and Try again finishes it with DFOS intact", async () => {
+  const root = new DirH("MPC SAMPLE");
+  put(root, "autorun/dfos", "bin");
+  put(root, "autorun/dfos-launch.sh", "launch");
+  put(root, "autorun/autorun.sh", "dfos runner");
+  put(root, "autorun/autorun.json", JSON.stringify({ value0: { scripts: [{ message: "Start DFOS?" }] } }));
+  put(root, "autorun.sh", "dfos top");
+  const close = FileH.prototype.createWritable;
+  FileH.prototype.createWritable = async function () {
+    const w = await close.call(this);
+    if (this.name.endsWith(".sh")) w.close = async () => { throw err("AbortError"); };
+    return w;
+  };
+  const opts = { sampleboot: sb, now: new Date(2026, 0, 2, 3, 4) };
+  try {
+    const r = plan(await scan(root), pkg, opts);
+    await assert.rejects(apply(root, r.actions, files));
+  } finally {
+    FileH.prototype.createWritable = close;
+  }
+  // Try again: rescan, the same choice, now allowed
+  const again = plan(await scan(root), pkg, opts);
+  assert.equal(again.blocked, null);
+  const written = await apply(root, again.actions, files);
+  assert.deepEqual(await verify(root, written, sha256), []);
+  assert.equal(get(root, "autorun/mods/DFOS/autorun/dfos"), "bin");
+  assert.equal(get(root, "autorun/mods/DFOS/autorun/dfos-launch.sh"), "launch");
+  assert.equal(get(root, "autorun/mods/DFOS/autorun.sh"), "dfos top");
+  assert.match(get(root, "autorun.sh"), /SampleBoot/);
+  assert.ok(get(root, "autorun/mods/Beat Works/beatworks") !== undefined);
+  const after = await scan(root);
+  assert.deepEqual(after.mods.map((m) => m.name).sort(), ["Beat Works", "DFOS", "_template"]);
+});
