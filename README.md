@@ -1,6 +1,7 @@
-# Beat Works installer
+# MPC Sample OS installer
 
-A static page that installs **Beat Works** or **Mix Works** on the Akai MPC Sample's SD card, from
+A static page that installs **Beat Works** or **Mix Works** (and, if wanted, the
+[SampleBoot](https://sampleboot.com) boot menu) on the Akai MPC Sample's SD card, from
 Chrome or Edge on a computer. It downloads the release zip from this site, unpacks it in the
 browser, and writes it to the card through the File System Access API. Then it reads every file
 back to check it. Nothing is uploaded. There is no server code. GitHub Pages serves it as is.
@@ -16,6 +17,7 @@ back to check it. Nothing is uploaded. There is no server code. GitHub Pages ser
 | `js/app.js` | the page's flow |
 | `releases/releases.json` | products and their releases, newest first (zip path, size, SHA-256) |
 | `releases/<product>/<product>-<version>-sdcard.zip` | the zips `make sdcard` builds in `mpcseq/` |
+| `releases/sampleboot/SampleBoot-<version>.zip` | SampleBoot's official release zip by pxcm (MIT), unchanged; its LICENSE goes on the card with it |
 | `tools/add_release.py` | adds a zip to `releases/` and `releases.json` |
 | `test/` | Node tests (`npm test`): planner cases, the real zips, card.js on in-memory handles |
 
@@ -28,6 +30,9 @@ npm test
 git add releases && git commit -m "Beat Works 0.2.0" && git push
 ```
 
+For a new SampleBoot release: download its zip from github.com/pxcm/SampleBoot/releases, then
+`python3 tools/add_release.py sampleboot 1.0.7 SampleBoot-1.0.7.zip` (replaces the old one).
+
 Old releases stay in the version menu. Don't change a published zip: add a new version instead.
 `--replace` is only for fixing one before it goes out.
 
@@ -38,8 +43,12 @@ Old releases stay in the version menu. Don't change a published zip: add a new v
   installer writes).
 - **SampleBoot on the card:** installs into `autorun/mods/Beat Works/`, or the folder that already
   holds it. SampleBoot's own `autorun.sh` and `autorun/` files are left alone.
-- **Another OS at the top level:** only with the user's OK, moves it whole to
-  `OS-BACKUP-<date>/`. Nothing is deleted.
+- **Another OS at the top level:** the user chooses. *Keep it* (the default) installs
+  SampleBoot, and moves the OS into its menu as its release was (`autorun/mods/<name>/autorun/`
+  and `autorun.sh`, a layout SampleBoot 1.0.6 starts). *Replace it* moves it whole to
+  `OS-BACKUP-<date>/`. Nothing is deleted either way.
+- **No SampleBoot yet:** "Also install SampleBoot" is offered. Our own top-level copy then
+  moves into the menu.
 - **User data** (`BEATWORKS/`, `MIXWORKS/`, `chords/`): never replaced. Licence files are updated,
   and read-me files are added only if missing.
 - **Write order:** data, then the program and scripts, then `autorun.json` and `autorun.check`,

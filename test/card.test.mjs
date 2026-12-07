@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { scan, apply, verify } from "../js/card.js";
 import { unzip, sha256 } from "../js/unzip.js";
-import { readPackage, plan, planRemove } from "../js/plan.js";
+import { readPackage, readSampleBoot, plan, planRemove } from "../js/plan.js";
 
 const err = (name) => Object.assign(new Error(name), { name });
 
@@ -64,6 +64,11 @@ const entries = await unzip(readFileSync(`${site}releases/beatworks/beatworks-0.
 const pkg = readPackage(entries, { title: "Beat Works", version: "0.1.0" });
 const files = new Map();
 for (const e of pkg.files) files.set(e.path, { bytes: e.bytes, sha: await sha256(e.bytes) });
+
+const index = JSON.parse(readFileSync(`${site}releases/releases.json`, "utf8"));
+const sbEntries = await unzip(readFileSync(site + index.sampleboot.zip));
+const sb = readSampleBoot(sbEntries, { version: index.sampleboot.version });
+for (const e of sbEntries) files.set(`sb:${e.path}`, { bytes: e.bytes, sha: await sha256(e.bytes) });
 
 async function install(root, opts = {}) {
   const r = plan(await scan(root), pkg, opts);
@@ -128,4 +133,24 @@ test("verify catches a file that doesn't read back", async () => {
   const written = await apply(root, r.actions, files);
   put(root, "autorun/beatworks", "corrupt");
   assert.deepEqual(await verify(root, written, sha256), ["autorun/beatworks"]);
+});
+
+test("SampleBoot over another OS: the OS lands in the menu as its release was, we beside it", async () => {
+  const root = new DirH("MPC SAMPLE");
+  put(root, "autorun/melodee", "bin");
+  put(root, "autorun/autorun.json", JSON.stringify({ value0: { scripts: [{ message: "Start Melodee?" }] } }));
+  put(root, "autorun.sh", "melodee top");
+  const r = await install(root, { sampleboot: sb, now: new Date(2026, 0, 2, 3, 4) });
+  assert.equal(r.sampleBoot.kept, "Melodee");
+  assert.equal(get(root, "autorun/mods/Melodee/autorun/melodee"), "bin");
+  assert.equal(get(root, "autorun/mods/Melodee/autorun.sh"), "melodee top");
+  assert.match(get(root, "autorun.sh"), /SampleBoot/);
+  assert.ok(get(root, "autorun/sampleboot/sampleboot.sh"));
+  assert.ok(get(root, "autorun/mods/Beat Works/beatworks") !== undefined);
+  assert.equal(get(root, "SAMPLEBOOT-MOVE-2026-01-02-0304"), undefined);
+  // and the card now reads as SampleBoot with both systems
+  const after = await scan(root);
+  assert.equal(after.sampleboot, true);
+  assert.deepEqual(after.mods.map((m) => m.name).sort(), ["Beat Works", "Melodee", "_template"]);
+  assert.equal(plan(after, pkg).installed.version, "0.1.0");
 });

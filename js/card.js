@@ -44,7 +44,14 @@ export async function scan(root) {
     for (const e of await list(mods)) {
       if (e.kind !== "directory") continue;
       const dir = await mods.getDirectoryHandle(e.name);
-      card.mods.push({ name: e.name, files: (await list(dir)).map((f) => f.name), install: await readJson(dir, "install.json") });
+      const mod = { name: e.name, files: (await list(dir)).map((f) => f.name), install: await readJson(dir, "install.json") };
+      // A release copied as it is (SampleBoot 1.0.6): its files one folder down.
+      const inner = await child(dir, "autorun", "directory");
+      if (inner) {
+        mod.inner = (await list(inner)).map((f) => f.name);
+        mod.install ||= await readJson(inner, "install.json");
+      }
+      card.mods.push(mod);
     }
   }
   return card;
@@ -89,6 +96,18 @@ async function copyTree(handle, root, to) {
   for await (const [name, h] of handle.entries()) await copyTree(h, root, `${to}/${name}`);
 }
 
+// A real rename where the browser has handle.move() (fast: an OS can be tens of MB). False if not.
+async function rename(root, handle, to) {
+  if (typeof handle.move !== "function") return false;
+  const p = parts(to);
+  try {
+    await handle.move(await dirAt(root, p.slice(0, -1), true), p.at(-1));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function remove(root, path) {
   const p = parts(path);
   const dir = await dirAt(root, p.slice(0, -1), false);
@@ -113,12 +132,13 @@ export async function apply(root, actions, files, onStep = () => {}) {
     } else if (a.op === "write-text") {
       await writeFile(root, a.path, new TextEncoder().encode(a.text));
     } else if (a.op === "move") {
-      // No rename for folders in the API: copy, then remove the original only once copied.
       const h = await lookup(root, a.from);
-      if (h) {
+      if (!h) outcome = "missing";
+      else if (!(await rename(root, h, a.to))) {
+        // No move() in this browser, or it refused: copy, then remove the original once copied.
         await copyTree(h, root, a.to);
         await remove(root, a.from);
-      } else outcome = "missing";
+      }
     } else if (a.op === "remove") {
       if (await lookup(root, a.path)) await remove(root, a.path);
       else outcome = "missing";

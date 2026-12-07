@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readPackage, plan, planRemove, otherSystemName } from "../js/plan.js";
+import { readPackage, readSampleBoot, plan, planRemove, otherSystemName } from "../js/plan.js";
 
 const ZIP = ["BEATWORKS/licenses/IBM-Plex-OFL.txt", "BEATWORKS/samples/README.txt", "autorun/autorun.check",
   "autorun/autorun.json", "autorun/autorun.sh", "autorun/beatworks", "autorun/sampleboot.bmp",
@@ -115,4 +115,59 @@ test("remove at the top: autorun and autorun.sh, never the data", () => {
   const c = card({ top: [d("autorun"), f("autorun.sh"), d("BEATWORKS")], autorun: [f("beatworks")] });
   assert.deepEqual(planRemove(c, "beatworks").map((a) => a.path), ["autorun", "autorun.sh"]);
   assert.deepEqual(planRemove(card({ top: [d("autorun")], autorun: [f("melodee")] }), "beatworks"), []);
+});
+
+const SB = readSampleBoot(["SampleBoot-1.0.6/LICENSE", "SampleBoot-1.0.6/README.md", "SampleBoot-1.0.6/autorun.sh",
+  "SampleBoot-1.0.6/autorun/autorun.sh", "SampleBoot-1.0.6/autorun/autorun.json", "SampleBoot-1.0.6/autorun/autorun.check",
+  "SampleBoot-1.0.6/autorun/sampleboot/sampleboot.sh", "SampleBoot-1.0.6/autorun/sampleboot/sampleboot-ui",
+  "SampleBoot-1.0.6/autorun/mods/README.txt", "SampleBoot-1.0.6/tools/add_mod.py"].map((path) => ({ path, size: 1 })), { version: "1.0.6" });
+
+test("SampleBoot zip: prefix off, licence kept, tools left out", () => {
+  assert.deepEqual(SB.files.map((f) => f.path).sort(), ["autorun.sh", "autorun/autorun.check", "autorun/autorun.json",
+    "autorun/autorun.sh", "autorun/mods/README.txt", "autorun/sampleboot/LICENSE.txt", "autorun/sampleboot/sampleboot-ui",
+    "autorun/sampleboot/sampleboot.sh"]);
+});
+
+test("with SampleBoot on an empty card: SampleBoot (runner last, top autorun.sh last of all), then ours in mods", () => {
+  const r = plan(card(), pkg, { now, sampleboot: SB });
+  assert.equal(r.blocked, null);
+  assert.equal(r.mode, "sampleboot");
+  assert.deepEqual(r.sampleBoot, { version: "1.0.6", kept: null, replaced: false });
+  const p = paths(r);
+  const top = p.indexOf("autorun.sh");
+  assert.ok(top > p.indexOf("autorun/autorun.check") && top > p.indexOf("autorun/sampleboot/sampleboot.sh"));
+  assert.ok(top < p.indexOf("autorun/mods/Beat Works/beatworks"));
+  assert.equal(p.filter((x) => x === "autorun.sh").length, 1, "our own top autorun.sh is not written");
+  assert.ok(r.actions.every((a) => a.op !== "write" || a.src.startsWith("sb:") || !a.src.startsWith("autorun/") || a.path.startsWith("autorun/mods/")));
+});
+
+test("with SampleBoot over another OS: it goes into the menu as its release was, no backup asked", () => {
+  const c = card({ top: [d("autorun"), f("autorun.sh")], autorun: [f("melodee"), f("autorun.json")],
+    autorunJson: JSON.stringify({ value0: { scripts: [{ message: "Start Melodee?" }] } }) });
+  const r = plan(c, pkg, { now, sampleboot: SB });
+  assert.equal(r.blocked, null);
+  assert.equal(r.sampleBoot.kept, "Melodee");
+  const p = paths(r);
+  assert.deepEqual(p.slice(0, 2), ["autorun->SAMPLEBOOT-MOVE-2026-12-07-0905/autorun", "autorun.sh->SAMPLEBOOT-MOVE-2026-12-07-0905/autorun.sh"]);
+  const moveIn = p.indexOf("SAMPLEBOOT-MOVE-2026-12-07-0905->autorun/mods/Melodee");
+  assert.ok(moveIn > p.indexOf("autorun.sh") && moveIn < p.indexOf("autorun/mods/Beat Works/beatworks"));
+});
+
+test("with SampleBoot over our own top-level copy: it is replaced, not kept", () => {
+  const c = card({ top: [d("autorun"), f("autorun.sh"), d("BEATWORKS")], autorun: [f("beatworks")], install: { version: "0.1.0" } });
+  const r = plan(c, pkg, { now, sampleboot: SB });
+  assert.equal(r.sampleBoot.replaced, true);
+  assert.equal(r.sampleBoot.kept, null);
+  assert.deepEqual(paths(r).slice(0, 2), ["autorun", "autorun.sh"]);
+  assert.equal(r.actions[0].op, "remove");
+  assert.ok(!paths(r).some((x) => x.startsWith("BEATWORKS") && r.actions.find((a) => a.path === x)?.op === "remove"));
+});
+
+test("SampleBoot card with a release copied as it is: found one folder down", () => {
+  const c = card({ top: [d("autorun")], autorun: [d("mods"), d("sampleboot")], sampleboot: true,
+    mods: [{ name: "BW", files: ["autorun", "autorun.sh"], inner: ["beatworks", "autorun.json"], install: { version: "0.1.0" } }] });
+  const r = plan(c, pkg, { now });
+  assert.equal(r.folder, "autorun/mods/BW/autorun/");
+  assert.equal(r.installed.version, "0.1.0");
+  assert.deepEqual(planRemove(c, "beatworks"), [{ op: "remove", path: "autorun/mods/BW" }]);
 });

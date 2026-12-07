@@ -38,6 +38,64 @@ export function readPackage(entries, { title, version, sampleBootTxt } = {}) {
   };
 }
 
+// SampleBoot's release zip (SampleBoot-1.0.6/autorun.sh, .../autorun/...) -> the files it puts
+// on the card, its own folder prefix taken off, its LICENSE kept next to it. Each file's src is
+// its path in the zip.
+export function readSampleBoot(entries, { version } = {}) {
+  const files = [];
+  const prefix = /^[^/]+\//.exec(entries[0]?.path || "")?.[0] || "";
+  const inside = entries.every((e) => e.path.startsWith(prefix)) ? prefix : "";
+  for (const e of entries) {
+    if (JUNK.test(e.path)) continue;
+    const p = e.path.slice(inside.length);
+    if (p === "autorun.sh" || p.startsWith("autorun/")) files.push({ path: p, src: e.path, size: e.size });
+    else if (p === "LICENSE") files.push({ path: "autorun/sampleboot/LICENSE.txt", src: e.path, size: e.size });
+  }
+  for (const need of ["autorun.sh", "autorun/autorun.sh", "autorun/autorun.json", "autorun/autorun.check", "autorun/sampleboot/sampleboot.sh"]) {
+    if (!files.some((f) => f.path === need)) throw new Error(`the SampleBoot zip has no ${need}`);
+  }
+  return { id: "sampleboot", title: "SampleBoot", version: version || "unknown", files };
+}
+
+// A folder name for SampleBoot's menu.
+const menuName = (name) => (name === "another system" ? "Previous system" : name).replace(/[/\\:]/g, "-").trim();
+
+// Installing SampleBoot on a card that doesn't have it. What is at the top now: another system is
+// moved into SampleBoot's menu as its release was (mods/<name>/autorun/ and autorun.sh: SampleBoot
+// 1.0.6 starts that layout); the product being installed is taken off, as it goes into the menu
+// anew. Returns the steps, and the card as plan() should then see it.
+function sampleBootSteps(card, pkg, sb, now) {
+  const steps = [];
+  const tmp = `SAMPLEBOOT-MOVE-${stamp(now)}`;
+  let kept = null, replaced = false;
+  if (card.autorun?.length) {
+    if (has(card.autorun, pkg.id, "file")) {
+      replaced = true;
+      steps.push({ op: "remove", path: "autorun" });
+      if (has(card.top, "autorun.sh", "file")) steps.push({ op: "remove", path: "autorun.sh" });
+    } else {
+      kept = menuName(otherSystemName(card));
+      steps.push({ op: "move", from: "autorun", to: `${tmp}/autorun` });
+      if (has(card.top, "autorun.sh", "file")) steps.push({ op: "move", from: "autorun.sh", to: `${tmp}/autorun.sh` });
+    }
+  } else if (has(card.top, "autorun.sh", "file")) {
+    steps.push({ op: "move", from: "autorun.sh", to: `autorun.sh-before-sampleboot-${stamp(now)}` });
+  }
+  // SampleBoot itself: its folder, then its runner, the top-level autorun.sh last.
+  const order = ["autorun/autorun.sh", "autorun/autorun.json", "autorun/autorun.check", "autorun.sh"];
+  const writes = sb.files.map((f) => ({ op: "write", src: `sb:${f.src}`, path: f.path }));
+  steps.push(...writes.filter((a) => !order.includes(a.path)),
+    ...order.map((p) => writes.find((a) => a.path === p)));
+  const mods = [];
+  if (kept) {
+    steps.push({ op: "move", from: tmp, to: `autorun/mods/${kept}` });
+    mods.push({ name: kept, files: ["autorun"], inner: card.autorun.map((e) => e.name), install: null });
+  }
+  const after = { ...card, sampleboot: true, autorun: [{ name: "mods", kind: "directory" }, { name: "sampleboot", kind: "directory" }],
+    mods, install: null, autorunJson: null };
+  return { steps, after, kept, replaced };
+}
+
 function stamp(now) {
   const z = (n) => String(n).padStart(2, "0");
   return `${now.getFullYear()}-${z(now.getMonth() + 1)}-${z(now.getDate())}-${z(now.getHours())}${z(now.getMinutes())}`;
@@ -76,12 +134,15 @@ function checkFolder(card) {
 }
 
 // Where the package goes on this card, what is there now, and the steps.
+// opts.sampleboot: SampleBoot's package (readSampleBoot()), to install it first when the card
+//   lacks it; another system at the top then goes into its menu instead of a backup folder.
 // opts.backup: move another system's autorun/ aside (asked for when result.otherSystem is set).
-// opts.now: the time for the backup folder's name.
+// opts.now: the time for the backup and move folders' names.
 export function plan(card, pkg, opts = {}) {
   const now = opts.now || new Date();
   const result = {
     mode: card.sampleboot ? "sampleboot" : "top",
+    sampleBoot: null, // {version, kept: name moved into its menu, replaced: our old top-level copy}
     folder: "autorun/",
     installed: null, // {version, folder} of this product already on the card
     otherSystem: null, // name of what is at the top level now, if not us
@@ -95,17 +156,27 @@ export function plan(card, pkg, opts = {}) {
   if (folderCheck.blocked) return { ...result, blocked: folderCheck.blocked };
   result.confirm = folderCheck.confirm || null;
 
+  if (opts.sampleboot && !card.sampleboot) {
+    const sb = sampleBootSteps(card, pkg, opts.sampleboot, now);
+    const rest = plan(sb.after, pkg, { now });
+    if (rest.blocked) return { ...result, blocked: rest.blocked };
+    return { ...rest, confirm: result.confirm, mode: "sampleboot",
+      sampleBoot: { version: opts.sampleboot.version, kept: sb.kept, replaced: sb.replaced },
+      installed: null, actions: [...sb.steps, ...rest.actions] };
+  }
+
   if (card.sampleboot) {
-    const mine = card.mods.find((m) => m.files.includes(pkg.id));
+    // A system's files are in mods/<name>/, or in mods/<name>/autorun/ for a release copied as it is.
+    const mine = card.mods.find((m) => m.files.includes(pkg.id) || m.inner?.includes(pkg.id));
     let name = mine ? mine.name : pkg.title;
     if (!mine && card.mods.some((m) => m.name === name)) name = `${pkg.title} ${pkg.version}`;
     if (!mine && card.mods.some((m) => m.name === name)) {
       return { ...result, blocked: `SampleBoot already has a folder "autorun/mods/${name}" that isn't ${pkg.title}. Rename it and try again.` };
     }
-    result.folder = `autorun/mods/${name}/`;
+    result.folder = `autorun/mods/${name}/${mine && !mine.files.includes(pkg.id) ? "autorun/" : ""}`;
     if (mine) result.installed = { version: mine.install?.version || "unknown", folder: result.folder };
     if (has(card.top, "mpcqol.conf", "file")) {
-      result.warnings.push("mpcqol.conf is at the top of the card (SampQOL's settings). SampleBoot 1.0.5 mounts it for every system, and then SD CARD ACCESS can't hand the card over. If it says IN USE, set ROOT_FILES=\"\" in autorun/sampleboot/sampleboot.conf.");
+      result.warnings.push("mpcqol.conf (SampQOL's settings) is on the card. SampleBoot mounts it for every system, and then SD Card Access in Beat Works can't hand the card over. If it says IN USE, set ROOT_FILES=\"\" in autorun/sampleboot/sampleboot.conf.");
     }
   } else if (card.autorun?.length) {
     if (has(card.autorun, pkg.id, "file")) {
@@ -152,7 +223,7 @@ export function plan(card, pkg, opts = {}) {
 // its data folder.
 export function planRemove(card, id) {
   if (card.sampleboot) {
-    const mine = card.mods.find((m) => m.files.includes(id));
+    const mine = card.mods.find((m) => m.files.includes(id) || m.inner?.includes(id));
     return mine ? [{ op: "remove", path: `autorun/mods/${mine.name}` }] : [];
   }
   if (!has(card.autorun, id, "file")) return [];

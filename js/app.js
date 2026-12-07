@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=113c049106";
-import { readPackage, plan, planRemove } from "./plan.js?v=113c049106";
-import { scan, apply, verify } from "./card.js?v=113c049106";
+import { unzip, sha256 } from "./unzip.js?v=0536bbb214";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=0536bbb214";
+import { scan, apply, verify } from "./card.js?v=0536bbb214";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -18,7 +18,9 @@ const S = {
   card: null, // scan() result
   now: null, // fixed per card pick: the backup folder's name
   backup: false,
+  sampleboot: null, // install SampleBoot too: true / false, null = the default for this card
   confirmed: false,
+  sb: { started: false, ready: null, error: null }, // SampleBoot's zip: {pkg, files} once fetched
 };
 
 // ---- helpers ----
@@ -169,6 +171,7 @@ async function pickCard() {
   }
   S.now = new Date();
   S.backup = S.confirmed = false;
+  S.sampleboot = null;
   if (await rescan()) show("plan");
 }
 
@@ -187,6 +190,32 @@ async function rescan() {
 
 // ---- step 3: the plan ----
 
+// SampleBoot's zip, fetched the first time the option is shown (it is small).
+async function loadSampleBoot() {
+  if (S.sb.started || !S.index?.sampleboot) return;
+  S.sb.started = true;
+  const sb = S.index.sampleboot;
+  try {
+    const res = await fetch(sb.zip, { cache: "no-cache" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if ((await sha256(bytes)) !== sb.sha256) throw new Error("the download was damaged");
+    const entries = await unzip(bytes);
+    const files = new Map();
+    for (const e of entries) files.set(`sb:${e.path}`, { bytes: e.bytes, sha: await sha256(e.bytes) });
+    S.sb.ready = { pkg: readSampleBoot(entries, { version: sb.version }), files };
+  } catch (e) {
+    S.sb.error = e;
+  }
+  if (onStep("plan")) renderPlan();
+}
+
+const capital = (t) => t[0].toUpperCase() + t.slice(1);
+
+function radio(name, checked, onchange, ...label) {
+  return el("label", { class: "choice" }, el("input", { type: "radio", name, checked, onchange }), el("span", {}, ...label));
+}
+
 function renderPlan() {
   const box = $("#plan");
   const back = button("Back", () => show("connect"), "link");
@@ -202,30 +231,61 @@ function renderPlan() {
     return;
   }
   const { pkg } = S.ready;
-  const r = plan(S.card, pkg, { backup: S.backup, now: S.now });
   const where = S.card.name || "the card";
-
-  if (r.blocked && !r.otherSystem) {
-    box.replaceChildren(el("h1", {}, "That's not the card"), note(r.blocked, true),
+  const base = plan(S.card, pkg, { backup: S.backup, now: S.now });
+  if (base.blocked && !base.otherSystem) {
+    box.replaceChildren(el("h1", {}, "That's not the card"), note(base.blocked, true),
       el("div", { class: "actions" }, button("Select again…", pickCard, "primary"), back));
     return;
   }
+
+  // SampleBoot: offered when the card lacks it; the default when another system would otherwise
+  // have to be moved aside.
+  const sbInfo = S.index?.sampleboot;
+  const offerSB = !S.card.sampleboot && !!sbInfo && !S.sb.error;
+  const withSB = offerSB && (S.sampleboot ?? !!base.otherSystem);
+  if (withSB) loadSampleBoot();
+  const sbWaiting = withSB && !S.sb.ready;
+  const r = withSB && S.sb.ready ? plan(S.card, pkg, { now: S.now, sampleboot: S.sb.ready.pkg }) : base;
 
   let title;
   if (r.installed?.version === pkg.version) title = `${pkg.title} ${pkg.version} is already installed`;
   else if (r.installed) title = `Update ${pkg.title} ${r.installed.version === "unknown" ? "" : r.installed.version + " "}to ${pkg.version}`;
   else title = `Install ${pkg.title} ${pkg.version}`;
 
-  const parts = [el("h1", {}, title),
-    el("p", {}, `On ${where}.`, r.mode === "sampleboot" ? " It will be in the SampleBoot menu." : "",
-      " Your samples and projects are kept.")];
+  const parts = [el("h1", {}, title)];
+  if (withSB) {
+    const kept = r.sampleBoot?.kept;
+    parts.push(el("p", {}, `On ${where}, with SampleBoot: a menu at power-on to choose the system. `,
+      kept ? `${pkg.title} and ${kept} will both be in it. ` : "", "Your samples and projects are kept."));
+  } else {
+    parts.push(el("p", {}, `On ${where}.`, r.mode === "sampleboot" ? " It will be in the SampleBoot menu." : "",
+      " Your samples and projects are kept."));
+  }
 
-  if (r.otherSystem) {
-    parts.push(note(`${r.otherSystem[0].toUpperCase() + r.otherSystem.slice(1)} is installed here. It will be moved to a backup folder on the card; nothing is deleted.`),
+  if (base.otherSystem && offerSB) {
+    const other = base.otherSystem;
+    parts.push(note(`${capital(other)} is installed on this card.`),
+      radio("other", withSB, () => { S.sampleboot = true; S.backup = false; renderPlan(); },
+        el("b", {}, `Keep ${other}`), ": install SampleBoot and choose between them at power-on"),
+      radio("other", !withSB, () => { S.sampleboot = false; S.backup = true; renderPlan(); },
+        el("b", {}, `Replace ${other}`), ": it's moved to ", el("code", {}, base.backupFolder), ", nothing is deleted"));
+  } else if (base.otherSystem) {
+    parts.push(note(`${capital(base.otherSystem)} is installed here. It will be moved to a backup folder on the card; nothing is deleted.`),
       el("label", { class: "choice" },
         el("input", { type: "checkbox", checked: S.backup, onchange: (e) => { S.backup = e.target.checked; renderPlan(); } }),
-        el("span", {}, `Move ${r.otherSystem} to `, el("code", {}, r.backupFolder))));
+        el("span", {}, `Move ${base.otherSystem} to `, el("code", {}, base.backupFolder))));
+  } else if (offerSB) {
+    parts.push(el("label", { class: "choice" },
+      el("input", { type: "checkbox", checked: withSB, onchange: (e) => { S.sampleboot = e.target.checked; renderPlan(); } }),
+      el("span", {}, el("b", {}, "Also install SampleBoot"), ": a menu at power-on to choose between systems, so other OSes can go on this card too")));
   }
+  if (withSB) {
+    parts.push(el("p", { class: "dim small" }, sbWaiting ? `Getting SampleBoot ${sbInfo.version}… ` : "",
+      el("a", { href: sbInfo.url, target: "_blank", rel: "noopener" }, `SampleBoot ${sbInfo.version}`),
+      ` by ${sbInfo.author}, ${sbInfo.license} licence.`));
+  }
+  if (S.sb.error && !S.card.sampleboot) parts.push(note(`SampleBoot couldn't be downloaded (${S.sb.error.message}).`, true));
   if (r.confirm) {
     parts.push(note(r.confirm),
       el("label", { class: "choice" },
@@ -234,27 +294,28 @@ function renderPlan() {
   }
   for (const w of r.warnings) parts.push(note(w));
 
-  if (r.actions.length) {
-    parts.push(el("details", { class: "files-box" }, el("summary", {}, `Show the ${r.actions.length} files`),
+  if (r.actions.length && !sbWaiting) {
+    parts.push(el("details", { class: "files-box" }, el("summary", {}, `Show the ${r.actions.length} steps`),
       el("ul", { class: "files" }, r.actions.map((a) => el("li", {},
         el("span", { class: "tag" }, { "write-if-missing": "if missing", "write-text": "write" }[a.op] || a.op),
         el("span", { class: "path" }, a.op === "move" ? `${a.from} → ${a.to}` : a.path))))));
   }
-  const canInstall = !r.blocked && (!r.confirm || S.confirmed);
+  const canInstall = !r.blocked && !sbWaiting && (!r.confirm || S.confirmed);
   const remove = planRemove(S.card, pkg.id);
+  const files = withSB && S.sb.ready ? new Map([...S.ready.files, ...S.sb.ready.files]) : S.ready.files;
   parts.push(el("div", { class: "actions" },
-    el("button", { class: "primary", disabled: !canInstall, onclick: () => run("install", r.actions, pkg) },
+    el("button", { class: "primary", disabled: !canInstall, onclick: () => run("install", r, files, pkg) },
       r.installed?.version === pkg.version ? "Install again" : r.installed ? "Update" : "Install"),
     back,
     remove.length ? button(`Remove ${pkg.title}`, () => {
-      if (confirm(`Remove ${pkg.title} from ${where}? Your samples and projects are kept.`)) run("remove", remove, pkg);
+      if (confirm(`Remove ${pkg.title} from ${where}? Your samples and projects are kept.`)) run("remove", { actions: remove, mode: r.mode }, files, pkg);
     }, "link danger") : null));
   box.replaceChildren(...parts);
 }
 
 // ---- writing ----
 
-async function run(kind, actions, pkg) {
+async function run(kind, r, files, pkg) {
   $("#work-title").textContent = kind === "remove" ? `Removing ${pkg.title}…` : `Installing ${pkg.title}…`;
   const bar = $("#bar"), line = $("#work-line");
   bar.parentElement.classList.remove("verify");
@@ -263,7 +324,7 @@ async function run(kind, actions, pkg) {
   show("work");
   let failed = null, bad = [];
   try {
-    const written = await apply(S.root, actions, S.ready.files, (i, n, a) => {
+    const written = await apply(S.root, r.actions, files, (i, n, a) => {
       bar.style.width = `${(i / n) * 100}%`;
       line.textContent = a.path || a.from;
     });
@@ -282,19 +343,21 @@ async function run(kind, actions, pkg) {
     const why = failed ? (failed.name === "NotAllowedError" ? "The browser wasn't allowed to write to the card." : `${failed.message}.`)
       : "Some files didn't read back correctly. The card may be full, locked or failing.";
     $("#done").replaceChildren(el("h1", {}, "That didn't work"), note(why, true),
-      el("p", {}, "Nothing you had is lost. Try again, or try another card."),
+      el("p", {}, "Nothing is deleted. If a system was being moved, it is in a SAMPLEBOOT-MOVE or OS-BACKUP folder on the card. Try again, or try another card."),
       el("div", { class: "actions" }, button("Try again", async () => { if (await rescan()) show("plan"); }, "primary")));
     show("done");
     return;
   }
+  const kept = r.sampleBoot?.kept;
   $("#done").replaceChildren(
-    el("h1", { class: "big-ok" }, kind === "remove" ? `${pkg.title} is removed` : `${pkg.title} ${pkg.version} is installed`),
+    el("h1", { class: "big-ok" }, kind === "remove" ? `${pkg.title} is removed`
+      : `${pkg.title} ${pkg.version}${r.sampleBoot ? " and SampleBoot are" : " is"} installed`),
     el("ol", { class: "how" },
       el("li", {}, "Eject ", el("b", {}, S.card.name || "the card"), " on this computer (Finder or File Explorer)."),
       el("li", {}, "If the MPC is connected, turn off SD Card Access on it. If you used a card reader, put the card back in the MPC."),
-      kind === "remove" ? null : el("li", {}, "Restart the MPC. ", S.card.sampleboot
-        ? `Choose ${pkg.title} in the SampleBoot menu.`
-        : "On firmware 1.4, Developer Mode has to be on, and the MPC asks before starting it.")),
+      kind === "remove" ? null : el("li", {}, "Restart the MPC. ", r.mode === "sampleboot"
+        ? `In the SampleBoot menu, turn the encoder to ${pkg.title}${kept ? ` (or ${kept})` : ""} and push it. `
+        : "", "On firmware 1.4, Developer Mode has to be on, and the MPC asks before starting.")),
     el("div", { class: "actions" }, button("Done", () => { S.root = S.card = null; show("product"); }, "link")));
   show("done");
 }

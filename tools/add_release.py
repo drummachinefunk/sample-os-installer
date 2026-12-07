@@ -8,6 +8,9 @@ PRODUCT is beatworks or mixworks, ZIP the card zip `make sdcard` built
 releases/PRODUCT/PRODUCT-VERSION-sdcard.zip and puts it first in releases/releases.json,
 with its size and SHA-256. Older releases stay, so the page's version menu keeps them.
 --replace overwrites a version that is already there (only before it is published).
+
+PRODUCT sampleboot: SampleBoot's official release zip (github.com/pxcm/SampleBoot, MIT), as
+it is. It replaces the one the page offers; only the newest is kept on the site.
 """
 import argparse
 import datetime
@@ -29,15 +32,48 @@ PRODUCTS = {
 }
 
 
+def add_sampleboot(args) -> int:
+    with zipfile.ZipFile(args.zip) as z:
+        names = z.namelist()
+        bad = z.testzip()
+    if bad:
+        sys.exit(f"{args.zip}: {bad} is damaged")
+    for need in ("autorun/sampleboot/sampleboot.sh", "autorun/autorun.check", "LICENSE"):
+        if not any(n == need or n.endswith("/" + need) for n in names):
+            sys.exit(f"{args.zip} has no {need}: not a SampleBoot release zip")
+    index = json.loads(INDEX.read_text()) if INDEX.exists() else {"products": []}
+    old = index.get("sampleboot")
+    rel = pathlib.Path("releases") / "sampleboot" / f"SampleBoot-{args.version}.zip"
+    (SITE / rel).parent.mkdir(parents=True, exist_ok=True)
+    if old and old["zip"] != rel.as_posix():
+        (SITE / old["zip"]).unlink(missing_ok=True)
+    shutil.copyfile(args.zip, SITE / rel)
+    data = (SITE / rel).read_bytes()
+    index["sampleboot"] = {
+        "version": args.version,
+        "zip": rel.as_posix(),
+        "size": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "author": "pxcm",
+        "url": "https://sampleboot.com",
+        "license": "MIT",
+    }
+    INDEX.write_text(json.dumps(index, indent=2) + "\n")
+    print(f"{rel} ({len(data)} bytes) is the page's SampleBoot")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("product", choices=sorted(PRODUCTS))
+    ap.add_argument("product", choices=sorted(PRODUCTS) + ["sampleboot"])
     ap.add_argument("version")
     ap.add_argument("zip", type=pathlib.Path)
     ap.add_argument("--notes", default="")
     ap.add_argument("--replace", action="store_true")
     args = ap.parse_args()
 
+    if args.product == "sampleboot":
+        return add_sampleboot(args)
     if not re.fullmatch(r"\d+\.\d+\.\d+([-.][0-9A-Za-z.]+)?", args.version):
         sys.exit(f"version {args.version!r}: use MAJOR.MINOR.PATCH")
     with zipfile.ZipFile(args.zip) as z:
