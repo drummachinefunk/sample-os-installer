@@ -117,8 +117,8 @@ function get(root, path) {
 }
 
 const site = new URL("..", import.meta.url).pathname;
-const entries = await unzip(readFileSync(`${site}releases/beatworks/beatworks-0.1.0-sdcard.zip`));
-const pkg = readPackage(entries, { title: "Beat Works", version: "0.1.0" });
+const entries = await unzip(readFileSync(`${site}releases/mixworks/mixworks-0.1.0-sdcard.zip`));
+const pkg = readPackage(entries, { title: "Mix Works", version: "0.1.0" });
 const files = new Map();
 for (const e of pkg.files) files.set(e.path, { bytes: e.bytes, sha: await sha256(e.bytes) });
 
@@ -148,11 +148,11 @@ test("fresh card: every zip file lands, install.json written", async () => {
 test("user data kept: an edited README and samples survive an update", async () => {
   const root = new DirH("MPC SAMPLE");
   await install(root);
-  put(root, "BEATWORKS/samples/README.txt", "mine");
-  put(root, "BEATWORKS/samples/A01.wav", "RIFF");
+  put(root, "MIXWORKS/samples/README.txt", "mine");
+  put(root, "MIXWORKS/samples/A01.wav", "RIFF");
   await install(root);
-  assert.equal(get(root, "BEATWORKS/samples/README.txt"), "mine");
-  assert.equal(get(root, "BEATWORKS/samples/A01.wav"), "RIFF");
+  assert.equal(get(root, "MIXWORKS/samples/README.txt"), "mine");
+  assert.equal(get(root, "MIXWORKS/samples/A01.wav"), "RIFF");
 });
 
 test("another OS moved aside whole, then removal keeps data", async () => {
@@ -166,9 +166,9 @@ test("another OS moved aside whole, then removal keeps data", async () => {
   assert.equal(get(root, "OS-BACKUP-2026-01-02-030400/autorun.sh"), "#!/bin/sh");
   assert.equal(get(root, "autorun/melodee"), undefined);
   assert.equal(r.otherSystem, "Melodee");
-  await apply(root, planRemove(await scan(root), "beatworks"), files);
+  await apply(root, planRemove(await scan(root), "mixworks"), files);
   assert.equal(get(root, "autorun"), undefined);
-  assert.ok(get(root, "BEATWORKS"));
+  assert.ok(get(root, "MIXWORKS"));
   assert.ok(get(root, "OS-BACKUP-2026-01-02-030400"));
 });
 
@@ -181,16 +181,16 @@ test("SampleBoot card: into mods, SampleBoot's files untouched", async () => {
   await install(root);
   assert.equal(get(root, "autorun.sh"), "sampleboot top");
   assert.equal(get(root, "autorun/autorun.sh"), "sampleboot runner");
-  assert.ok(get(root, "autorun/mods/Beat Works/beatworks") !== undefined);
-  assert.equal(JSON.parse(get(root, "autorun/mods/Beat Works/install.json")).product, "beatworks");
+  assert.ok(get(root, "autorun/mods/Mix Works/mixworks") !== undefined);
+  assert.equal(JSON.parse(get(root, "autorun/mods/Mix Works/install.json")).product, "mixworks");
 });
 
 test("verify catches a file that doesn't read back", async () => {
   const root = new DirH("MPC SAMPLE");
   const r = plan(await scan(root), pkg);
   const written = await apply(root, r.actions, files);
-  put(root, "autorun/beatworks", "corrupt");
-  assert.deepEqual(await verify(root, written, sha256), ["autorun/beatworks"]);
+  put(root, "autorun/mixworks", "corrupt");
+  assert.deepEqual(await verify(root, written, sha256), ["autorun/mixworks"]);
 });
 
 test("SampleBoot over another OS: the OS lands in the menu as its release was, we beside it", async () => {
@@ -204,12 +204,12 @@ test("SampleBoot over another OS: the OS lands in the menu as its release was, w
   assert.equal(get(root, "autorun/mods/Melodee/autorun.sh"), "melodee top");
   assert.match(get(root, "autorun.sh"), /SampleBoot/);
   assert.ok(get(root, "autorun/sampleboot/sampleboot.sh"));
-  assert.ok(get(root, "autorun/mods/Beat Works/beatworks") !== undefined);
+  assert.ok(get(root, "autorun/mods/Mix Works/mixworks") !== undefined);
   assert.equal(get(root, "SAMPLEBOOT-MOVE-2026-01-02-030400"), undefined);
   // and the card now reads as SampleBoot with both systems
   const after = await scan(root);
   assert.equal(after.sampleboot, true);
-  assert.deepEqual(after.mods.map((m) => m.name).sort(), ["Beat Works", "Melodee", "_template"]);
+  assert.deepEqual(after.mods.map((m) => m.name).sort(), ["Melodee", "Mix Works", "_template"]);
   assert.equal(plan(after, pkg).installed.version, "0.1.0");
 });
 
@@ -218,15 +218,15 @@ test("macOS twins: Remove finishes, and our writes leave none behind", async () 
   put(root, "autorun/sampleboot/sampleboot.sh", "menu");
   root.kids.get("autorun").mac = root.kids.get("autorun").kids.get("sampleboot").mac = true;
   const r = await install(root);
-  const folder = get(root, "autorun/mods/Beat Works");
+  const folder = get(root, "autorun/mods/Mix Works");
   assert.deepEqual([...folder.kids.keys()].filter((n) => n.startsWith("._")), [], "twins dropped after install");
   // a removal that stopped halfway on a twin (Chrome's own recursive delete) left only some files
-  for (const n of ["beatworks", "autorun.sh"]) { folder.kids.set(`._${n}`, new FileH(`._${n}`)); }
-  folder.kids.delete("beatworks");
+  for (const n of ["mixworks", "autorun.sh"]) { folder.kids.set(`._${n}`, new FileH(`._${n}`)); }
+  folder.kids.delete("mixworks");
   const half = await scan(root);
   assert.equal(plan(half, pkg).installed.version, "0.1.0", "still found by install.json");
-  await apply(root, planRemove(half, "beatworks"), files);
-  assert.equal(get(root, "autorun/mods/Beat Works"), undefined);
+  await apply(root, planRemove(half, "mixworks"), files);
+  assert.equal(get(root, "autorun/mods/Mix Works"), undefined);
   assert.ok(get(root, "autorun/sampleboot/sampleboot.sh"));
   assert.equal(r.mode, "sampleboot");
 });
@@ -260,9 +260,9 @@ test("Chrome refuses the .sh files: the install fails, and Try again finishes it
   assert.equal(get(root, "autorun/mods/DFOS/autorun/dfos-launch.sh"), "launch");
   assert.equal(get(root, "autorun/mods/DFOS/autorun.sh"), "dfos top");
   assert.match(get(root, "autorun.sh"), /SampleBoot/);
-  assert.ok(get(root, "autorun/mods/Beat Works/beatworks") !== undefined);
+  assert.ok(get(root, "autorun/mods/Mix Works/mixworks") !== undefined);
   const after = await scan(root);
-  assert.deepEqual(after.mods.map((m) => m.name).sort(), ["Beat Works", "DFOS", "_template"]);
+  assert.deepEqual(after.mods.map((m) => m.name).sort(), ["DFOS", "Mix Works", "_template"]);
 });
 
 
@@ -277,8 +277,8 @@ const DFOS = (root) => {
   put(root, "autorun.sh", "dfos top");
 };
 const USER = (root) => {
-  put(root, "BEATWORKS/samples/A01.wav", "RIFF kick");
-  put(root, "BEATWORKS/samples/README.txt", "my notes");
+  put(root, "MIXWORKS/samples/A01.wav", "RIFF kick");
+  put(root, "MIXWORKS/samples/README.txt", "my notes");
   put(root, "Samples/Breaks/amen.wav", "RIFF amen");
   put(root, "mpcqol.conf", "qol settings");
 };
@@ -294,20 +294,20 @@ for (const moving of [false, true]) {
     put(root, "autorun.sh", "exec sampleboot that is gone");
     put(root, "autorun/projects/JNGL1.bwp", "my project");
     put(root, "autorun/sequence.txt", "my sequence");
-    put(root, "autorun/beatworks.log", "log");
+    put(root, "autorun/mixworks.log", "log");
     const before = snapshot(root);
     const r = await install(root, { now: new Date(2026, 0, 2, 3, 4, 5) });
     assert.equal(r.otherSystem, null);
-    assert.equal(get(root, "autorun.sh-before-beatworks-2026-01-02-030405"), "exec sampleboot that is gone");
+    assert.equal(get(root, "autorun.sh-before-mixworks-2026-01-02-030405"), "exec sampleboot that is gone");
     nothingLost(before, root);
     await removeAll(root);
     nothingLost(before, root);
     assert.equal(get(root, "autorun/projects/JNGL1.bwp"), "my project");
-    assert.equal(get(root, "autorun/beatworks"), undefined);
+    assert.equal(get(root, "autorun/mixworks"), undefined);
     withMove(false);
   });
 
-  test(`${how}: DFOS backed up, Beat Works installed and removed; nothing lost`, async () => {
+  test(`${how}: DFOS backed up, Mix Works installed and removed; nothing lost`, async () => {
     withMove(moving);
     const root = new DirH("MPC SAMPLE");
     USER(root); DFOS(root);
@@ -320,7 +320,7 @@ for (const moving of [false, true]) {
     withMove(false);
   });
 
-  test(`${how}: SampleBoot over DFOS, then Beat Works removed; nothing lost`, async () => {
+  test(`${how}: SampleBoot over DFOS, then Mix Works removed; nothing lost`, async () => {
     withMove(moving);
     const root = new DirH("MPC SAMPLE");
     USER(root); DFOS(root);
@@ -331,7 +331,7 @@ for (const moving of [false, true]) {
     await removeAll(root);
     nothingLost(before, root);
     assert.equal(get(root, "autorun/mods/DFOS/autorun.sh"), "dfos top");
-    assert.equal(get(root, "autorun/mods/Beat Works"), undefined);
+    assert.equal(get(root, "autorun/mods/Mix Works"), undefined);
     withMove(false);
   });
 
@@ -345,11 +345,11 @@ for (const moving of [false, true]) {
     const r = await install(root, { sampleboot: sb, now: new Date(2026, 0, 2, 3, 4, 5) });
     assert.equal(r.sampleBoot.replaced, true);
     nothingLost(before, root);
-    assert.equal(get(root, "autorun/mods/Beat Works/autorun/projects/x.bwp"), "my project");
+    assert.equal(get(root, "autorun/mods/Mix Works/autorun/projects/x.bwp"), "my project");
     assert.equal(plan(await scan(root), pkg).installed.version, "0.1.0");
     await removeAll(root);
     nothingLost(before, root);
-    assert.equal(get(root, "autorun/mods/Beat Works/autorun/projects/x.bwp"), "my project");
+    assert.equal(get(root, "autorun/mods/Mix Works/autorun/projects/x.bwp"), "my project");
     withMove(false);
   });
 }

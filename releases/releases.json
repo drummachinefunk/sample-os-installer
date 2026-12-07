@@ -6,27 +6,6 @@
   ],
   "products": [
     {
-      "id": "beatworks",
-      "title": "Beat Works",
-      "tagline": "Sampler and sequencer: 64 pads, 64 sequences, synths, mixer, DJ mode",
-      "image": "img/beatworks.png",
-      "releases": [
-        {
-          "version": "0.1.0",
-          "date": "2026-12-07",
-          "zip": "releases/beatworks/beatworks-0.1.0-sdcard.zip",
-          "size": 964061,
-          "sha256": "897c2673e72ad2579e6bf9a05276eff74a578588e554b0573f6f0a123c8f06db",
-          "firmware": [
-            "1.3.0.12",
-            "1.4.0.7",
-            "1.4.0.8"
-          ],
-          "notes": "First release."
-        }
-      ]
-    },
-    {
       "id": "mixworks",
       "title": "Mix Works",
       "tagline": "Two decks from the card, cue points, filters and DJ effects",

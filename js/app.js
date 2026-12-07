@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=0ea63a44c9";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=0ea63a44c9";
-import { scan, apply, verify } from "./card.js?v=0ea63a44c9";
+import { unzip, sha256 } from "./unzip.js?v=d3492ea59b";
+import { readPackage, readSampleBoot, plan, planRemove, installKind } from "./plan.js?v=d3492ea59b";
+import { scan, apply, verify } from "./card.js?v=d3492ea59b";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -285,12 +285,20 @@ function renderPlan() {
   const sbWaiting = withSB && !S.sb.ready;
   const r = withSB && S.sb.ready ? plan(S.card, pkg, { now: S.now, sampleboot: S.sb.ready.pkg }) : base;
 
-  let title;
-  if (r.installed?.version === pkg.version) title = `${pkg.title} ${pkg.version} is already installed`;
-  else if (r.installed) title = `Update ${pkg.title} ${r.installed.version === "unknown" ? "" : r.installed.version + " "}to ${pkg.version}`;
-  else title = `Install ${pkg.title} ${pkg.version}`;
+  // What is on the card decides the words: Install, Update (newer), Install again, or an older one.
+  const kind = installKind(r.installed, pkg.version);
+  const had = r.installed?.version;
+  const title = kind === "same" ? `${pkg.title} ${pkg.version} is already installed`
+    : kind === "update" ? `Update ${pkg.title} ${had === "unknown" ? "" : had + " "}to ${pkg.version}`
+    : kind === "older" ? `Go back from ${pkg.title} ${had} to ${pkg.version}`
+    : `Install ${pkg.title} ${pkg.version}`;
 
   const parts = [el("h1", {}, title)];
+  const latest = S.index?.products.find((p) => p.id === pkg.id)?.releases.filter(supports)[0];
+  if (kind === "older") parts.push(note(`${pkg.version} is older than the ${had} on this card.`));
+  else if (latest && kind !== "install" && installKind(r.installed, latest.version) === "update" &&
+           latest.version !== pkg.version)
+    parts.push(note(`${pkg.title} ${latest.version} is the newest version.`));
   const otherFound = base.otherSystem && offerSB;
   if (otherFound) {
     // Another OS at the top level: SampleBoot (both kept, chosen at power-on) or a backup of it.
@@ -342,8 +350,8 @@ function renderPlan() {
   const remove = planRemove(S.card, pkg.id, pkg);
   const files = withSB && S.sb.ready ? new Map([...S.ready.files, ...S.sb.ready.files]) : S.ready.files;
   parts.push(el("div", { class: "actions" },
-    el("button", { class: "primary", disabled: !canInstall, onclick: () => run("install", r, files, pkg) },
-      r.installed?.version === pkg.version ? "Install again" : r.installed ? "Update" : "Install"),
+    el("button", { class: "primary", disabled: !canInstall, onclick: () => run(kind === "update" ? "update" : "install", r, files, pkg) },
+      kind === "same" ? "Install again" : kind === "update" ? "Update" : kind === "older" ? `Install ${pkg.version}` : "Install"),
     back,
     remove.length ? button(`Remove ${pkg.title}`, () => {
       if (confirm(`Remove ${pkg.title} from ${where}? Your samples and projects are kept.`)) run("remove", { actions: remove, mode: r.mode }, files, pkg);
@@ -354,7 +362,8 @@ function renderPlan() {
 // ---- writing ----
 
 async function run(kind, r, files, pkg) {
-  $("#work-title").textContent = kind === "remove" ? `Removing ${pkg.title}…` : `Installing ${pkg.title}…`;
+  $("#work-title").textContent = kind === "remove" ? `Removing ${pkg.title}…`
+    : kind === "update" ? `Updating ${pkg.title}…` : `Installing ${pkg.title}…`;
   // One bar for writing and checking, nothing about files: just that it is going.
   const bar = $("#bar");
   const progress = (part) => { bar.style.width = `${part * 100}%`; };
@@ -386,6 +395,7 @@ async function run(kind, r, files, pkg) {
   const kept = r.sampleBoot?.kept;
   $("#done").replaceChildren(
     el("h1", { class: "big-ok" }, kind === "remove" ? `${pkg.title} is removed`
+      : kind === "update" ? `${pkg.title} is updated to ${pkg.version}${r.sampleBoot ? " and SampleBoot is installed" : ""}`
       : `${pkg.title} ${pkg.version}${r.sampleBoot ? " and SampleBoot are" : " is"} installed`),
     el("ol", { class: "how" },
       el("li", {}, "Eject ", el("b", {}, S.card.name || "the card"), " on this computer (Finder or File Explorer)."),

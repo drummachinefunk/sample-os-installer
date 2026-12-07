@@ -187,6 +187,27 @@ function checkFolder(card) {
   return {};
 }
 
+// Two versions ("0.1.10", "1.2"): < 0, 0, > 0 as a is older, the same, newer; null when either
+// isn't a version (a ZIP without one in its name, a card without install.json).
+export function compareVersions(a, b) {
+  const parse = (v) => (/^\d+(\.\d+)*$/.test(String(v ?? "")) ? String(v).split(".").map(Number) : null);
+  const x = parse(a), y = parse(b);
+  if (!x || !y) return null;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] || 0) - (y[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+// What putting `version` on a card that has `installed` ({version} or null) is: "install" (not
+// there), "update" (newer, or either version unknown), "same", "older".
+export function installKind(installed, version) {
+  if (!installed) return "install";
+  const c = compareVersions(version, installed.version);
+  return c === null || c > 0 ? "update" : c === 0 ? "same" : "older";
+}
+
 // Where the package goes on this card, what is there now, and the steps.
 // opts.sampleboot: SampleBoot's package (readSampleBoot()), to install it first when the card
 //   lacks it; another system at the top then goes into its menu instead of a backup folder.
@@ -240,7 +261,7 @@ export function plan(card, pkg, opts = {}) {
     result.folder = `autorun/mods/${name}/${inner ? "autorun/" : ""}`;
     if (mine) result.installed = { version: mine.install?.version || "unknown", folder: result.folder };
     if (has(card.top, "mpcqol.conf", "file")) {
-      result.warnings.push("mpcqol.conf (SampQOL's settings) is on the card. SampleBoot mounts it for every system, and then SD Card Access in Beat Works can't hand the card over. If it says IN USE, set ROOT_FILES=\"\" in autorun/sampleboot/sampleboot.conf.");
+      result.warnings.push(`mpcqol.conf (SampQOL's settings) is on the card. SampleBoot mounts it for every system, and then SD Card Access in ${pkg.title} can't hand the card over. If it says IN USE, set ROOT_FILES="" in autorun/sampleboot/sampleboot.conf.`);
     }
   } else if (card.autorun?.length) {
     // Without autorun.sh or autorun.json the folder starts nothing (leftover data, logs): not a

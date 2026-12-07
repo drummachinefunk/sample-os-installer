@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readPackage, readSampleBoot, plan, planRemove, otherSystemName } from "../js/plan.js";
+import { readPackage, readSampleBoot, plan, planRemove, otherSystemName, compareVersions, installKind } from "../js/plan.js";
 
 const ZIP = ["BEATWORKS/licenses/IBM-Plex-OFL.txt", "BEATWORKS/samples/README.txt", "autorun/autorun.check",
   "autorun/autorun.json", "autorun/autorun.sh", "autorun/beatworks", "autorun/sampleboot.bmp",
@@ -239,4 +239,23 @@ test("a program that is a folder (Melodee): found, installed into the menu as it
 test("not a system: a plain message, no product named", () => {
   assert.throws(() => readPackage(zipOf(["photos/a.jpg"])), /^Error: this ZIP isn't a system for the MPC Sample: there is no autorun\/autorun.json in it$/);
   assert.throws(() => readPackage(zipOf(["autorun/autorun.sh", "autorun/autorun.json", "autorun/autorun.check"])), /there is no program/);
+});
+
+test("versions: compared number by number; Update only when the card's is older", () => {
+  assert.ok(compareVersions("0.1.1", "0.1.0") > 0);
+  assert.ok(compareVersions("0.1.10", "0.1.9") > 0);
+  assert.ok(compareVersions("0.2", "0.1.9") > 0);
+  assert.equal(compareVersions("1.0", "1.0.0"), 0);
+  assert.ok(compareVersions("0.1.0", "0.1.1") < 0);
+  assert.equal(compareVersions("unknown", "0.1.0"), null);
+  assert.equal(installKind(null, "0.1.1"), "install");
+  assert.equal(installKind({ version: "0.1.0" }, "0.1.1"), "update");
+  assert.equal(installKind({ version: "0.1.1" }, "0.1.1"), "same");
+  assert.equal(installKind({ version: "0.1.1" }, "0.1.0"), "older");
+  assert.equal(installKind({ version: "unknown" }, "0.1.1"), "update");
+  // what plan() reports for a card with our install.json
+  const r = plan(card({ autorun: [f("beatworks"), f("autorun.json"), f("install.json")],
+    top: [f("autorun.sh"), d("autorun"), d("BEATWORKS")], install: { product: "beatworks", version: "0.1.0" } }), pkg, { now });
+  assert.equal(r.installed?.version, "0.1.0");
+  assert.equal(installKind(r.installed, pkg.version), "update");
 });
