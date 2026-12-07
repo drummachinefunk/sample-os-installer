@@ -12,8 +12,9 @@ const JUNK = /(^|\/)(__MACOSX\/|\.DS_Store$|\._)/;
 const RUNNER_LAST = new Set(["autorun.json", "autorun.check"]); // written last: they make it run
 // Top-level names the MPC Sample (stock or a custom OS) leaves on a card.
 const CARD_SIGNS = /^(autorun|autorun\.sh|beatworks|mixworks|mpcseq|mpcmidi|sampleboot.*|mpcqol\.conf|projects|samples|expansions|system volume information|\.fseventsd|\.spotlight-v100|\.trashes)$/i;
-// Top-level names of a computer's own folders: the wrong folder picked.
-const HOME_SIGNS = /^(desktop|documents|downloads|library|applications|pictures|music|movies|users|windows|program files|system|\.ssh|\.config)$/i;
+// Top-level names only a computer's home or system drive has (not Music, Samples, System…:
+// cards from other devices have those). A hint to ask, never a reason to refuse.
+const HOME_SIGNS = /^(desktop|documents|downloads|library|applications|users|windows|program files|\.ssh|\.config)$/i;
 
 // Files from a zip ([{path, size}]) and its autorun/sampleboot.txt, if any -> the package.
 export function readPackage(entries, { title, version, sampleBootTxt } = {}) {
@@ -59,13 +60,16 @@ const has = (list, name, kind) => !!list?.some((e) => e.name === name && (!kind 
 // Checks that apply whatever is installed: the wrong folder picked.
 function checkFolder(card) {
   const lower = card.name.toLowerCase();
-  if (["autorun", "mods", "sampleboot", "beatworks", "mixworks", "samples", "projects"].includes(lower)) {
+  if (["autorun", "mods", "sampleboot", "beatworks", "mixworks"].includes(lower)) {
     return { blocked: `You picked the folder "${card.name}" on the card. Pick the card itself (the drive, e.g. "MPC SAMPLE").` };
   }
   const homeish = card.top.filter((e) => HOME_SIGNS.test(e.name)).length;
   const cardish = card.top.some((e) => CARD_SIGNS.test(e.name));
-  if (homeish >= 2) return { blocked: `"${card.name}" looks like a folder of this computer, not the SD card. Pick the card itself.` };
-  if (!cardish && card.top.length > 30) {
+  if (cardish) return {};
+  if (homeish >= 3) {
+    return { confirm: `"${card.name}" looks like a folder of this computer (it has ${card.top.filter((e) => HOME_SIGNS.test(e.name)).map((e) => e.name).join(", ")}). Is it really the SD card?` };
+  }
+  if (card.top.length > 30) {
     return { confirm: `"${card.name}" holds ${card.top.length} things and nothing an MPC put there. Is it really the SD card?` };
   }
   return {};

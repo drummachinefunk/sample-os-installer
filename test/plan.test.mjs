@@ -99,7 +99,13 @@ test("SampleBoot: a foreign folder with our name gets a versioned name", () => {
 
 test("wrong folder picked", () => {
   assert.match(plan(card({ name: "autorun" }), pkg).blocked, /Pick the card itself/);
-  assert.match(plan(card({ name: "me", top: ["Desktop", "Documents", "Library"].map(d) }), pkg).blocked, /folder of this computer/);
+  const home = plan(card({ name: "me", top: ["Desktop", "Documents", "Library"].map(d) }), pkg);
+  assert.equal(home.blocked, null);
+  assert.match(home.confirm, /folder of this computer/);
+  // another device's card (an M8's, say) installs without a question
+  const m8 = plan(card({ name: "M8", top: ["Songs", "Samples", "Instruments", "Music", "System", "Themes"].map(d) }), pkg);
+  assert.equal(m8.blocked, null);
+  assert.equal(m8.confirm, null);
   const big = plan(card({ name: "Stuff", top: Array.from({ length: 40 }, (_, i) => f(`x${i}`)) }), pkg);
   assert.equal(big.blocked, null);
   assert.match(big.confirm, /really the SD card/);
