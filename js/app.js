@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=51d6cb9a50";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=51d6cb9a50";
-import { scan, apply, verify } from "./card.js?v=51d6cb9a50";
+import { unzip, sha256 } from "./unzip.js?v=2e76f23294";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=2e76f23294";
+import { scan, apply, verify } from "./card.js?v=2e76f23294";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -42,9 +42,12 @@ const note = (text, alert = false) => el("div", { class: alert ? "note alert" : 
 const button = (label, onclick, cls = "") => el("button", { class: cls, onclick }, label);
 const onStep = (step) => !$(`main > [data-step=${step}]`).hidden;
 
-function show(step) {
+// step "done" with ok: the finished screen (every step ticked); without: the failure screen, still
+// on Install. Nothing moves on by itself from either.
+function show(step, ok = false) {
   document.querySelectorAll("main > [data-step]").forEach((s) => { s.hidden = s.dataset.step !== step; });
-  const at = ["firmware", "product", "connect", "plan"].indexOf(step === "work" || step === "done" ? "plan" : step);
+  const at = ["firmware", "product", "connect", "plan", "done"]
+    .indexOf(step === "work" || (step === "done" && !ok) ? "plan" : step);
   document.querySelectorAll("#steps li").forEach((li, i) => {
     li.classList.toggle("now", i === at);
     li.classList.toggle("past", i < at);
@@ -389,8 +392,8 @@ async function run(kind, r, files, pkg) {
         is14() ? "It asks whether to run the script on the card: choose Yes. "
         : r.mode === "sampleboot" ? "" : `It asks "Start ${pkg.title}?": choose Start. `,
         r.mode === "sampleboot" ? `In the SampleBoot menu, turn the encoder to ${pkg.title}${kept ? ` (or ${kept})` : ""} and push it.` : "")),
-    el("div", { class: "actions" }, button("Done", () => { S.root = S.card = null; show("firmware"); }, "link")));
-  show("done");
+    el("div", { class: "actions" }, button("Install something else", () => { S.root = S.card = null; show("firmware"); })));
+  show("done", true);
 }
 
 // ---- start ----
