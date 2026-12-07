@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=438fc51c1b";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=438fc51c1b";
-import { scan, apply, verify } from "./card.js?v=438fc51c1b";
+import { unzip, sha256 } from "./unzip.js?v=51d6cb9a50";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=51d6cb9a50";
+import { scan, apply, verify } from "./card.js?v=51d6cb9a50";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;

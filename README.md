@@ -10,7 +10,9 @@ back to check it. Nothing is uploaded. There is no server code. GitHub Pages ser
 
 | Path | What |
 |---|---|
-| `index.html`, `style.css` | the page (Beat Works' NIGHT theme, IBM Plex Sans) |
+| `index.html` | a loader that never changes: reads `version.json` past every cache, then loads the rest |
+| `app.html`, `style.css` | the page's markup and look (Beat Works' NIGHT theme, IBM Plex Sans) |
+| `version.json` | the current version stamp, written by `tools/stamp.py` |
 | `js/unzip.js` | zip reader: central directory, `DecompressionStream("deflate-raw")`, CRC-32; `sha256()` |
 | `js/plan.js` | pure planner: what goes where on a given card (top level, SampleBoot `mods/`, another OS) |
 | `js/card.js` | the card: `scan()`, `apply()`, `verify()` through File System Access handles |
@@ -56,9 +58,12 @@ Old releases stay in the version menu. Don't change a published zip: add a new v
 
 ## Changing the page
 
-After editing `js/` or `style.css`, run `python3 tools/stamp.py`. It puts a fresh `?v=` stamp on every
-script and stylesheet link, so a browser never pairs a new page with old cached scripts (Pages
-caches for 10 minutes). `npm test` fails while a stamp is stale.
+After editing `app.html`, `style.css` or `js/`, run `python3 tools/stamp.py`. It writes the new
+stamp to `version.json` and to the imports between the scripts. GitHub Pages lets browsers cache
+files for 10 minutes, but `index.html` never changes and reads `version.json` with caching off,
+then loads everything else under the new stamp. So every visit gets the newest installer, even
+from a cached `index.html`. `npm test` fails while a stamp is stale. Don't put page content in
+`index.html`.
 
 ## Local testing
 

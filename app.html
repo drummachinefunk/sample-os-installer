@@ -1,0 +1,77 @@
+<!-- The page's markup. index.html loads it for the current version (see index.html). -->
+<header class="top">
+  <div class="brand">MPC Sample OS <span class="dim">installer</span></div>
+  <ol class="steps" id="steps" hidden>
+    <li data-step="firmware">Firmware</li>
+    <li data-step="product">System</li>
+    <li data-step="connect">Connect</li>
+    <li data-step="plan">Install</li>
+  </ol>
+</header>
+
+<main>
+  <section class="panel" id="unsupported" hidden>
+    <h1>Open this page in Chrome or Edge</h1>
+    <p>The installer needs Chrome or Edge on a computer.</p>
+  </section>
+
+  <section class="panel" data-step="firmware" hidden>
+    <h1>Which firmware is on your MPC Sample?</h1>
+    <div id="firmwares" class="firmwares"></div>
+  </section>
+
+  <section class="panel" data-step="product" hidden>
+    <h1>What do you want to install?</h1>
+    <div id="products" class="products"><p class="dim">Loading…</p></div>
+    <div id="product-error"></div>
+    <details class="own-zip">
+      <summary>Use a zip file instead</summary>
+      <label class="drop" id="drop">
+        <input type="file" id="zip-file" accept=".zip,application/zip">
+        <span>Drop a <code>…-sdcard.zip</code> here, or click to choose one.</span>
+      </label>
+    </details>
+    <div class="actions"><button class="link" data-back="firmware">Back</button></div>
+  </section>
+
+  <section class="panel" data-step="connect" hidden>
+    <h1>Connect your MPC Sample</h1>
+    <ol class="how">
+      <li>Connect the MPC Sample to this computer with a USB-C cable.</li>
+      <li>On the MPC, open <b>PROJECT</b> (SHIFT + PAD 16) and choose <b>SD Card Access</b>.</li>
+      <li>Click the button below and select the MPC's drive, often called <code>MPC SAMPLE</code>.</li>
+    </ol>
+    <p class="dim">Or put the MPC's SD card in this computer and select that.</p>
+    <div id="connect-error"></div>
+    <div class="actions">
+      <button id="pick" class="primary">Select the MPC Sample…</button>
+      <button class="link" data-back="product">Back</button>
+    </div>
+  </section>
+
+  <section class="panel" data-step="plan" hidden>
+    <div id="plan"></div>
+  </section>
+
+  <section class="panel" data-step="work" hidden>
+    <h1 id="work-title">Installing…</h1>
+    <div class="progress"><div id="bar"></div></div>
+    <p class="dim" id="work-line"></p>
+    <p class="dim">Don't disconnect the MPC or the card.</p>
+  </section>
+
+  <section class="panel" data-step="done" hidden>
+    <div id="done"></div>
+  </section>
+</main>
+
+<template id="product-card">
+  <button class="product" type="button">
+    <img alt="">
+    <span class="body">
+      <span class="title"></span>
+      <span class="tagline dim"></span>
+      <span class="meta dim"></span>
+    </span>
+  </button>
+</template>
