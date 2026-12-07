@@ -1,0 +1,131 @@
+// card.js against an in-memory stand-in for the File System Access handles, with the real zip.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { scan, apply, verify } from "../js/card.js";
+import { unzip, sha256 } from "../js/unzip.js";
+import { readPackage, plan, planRemove } from "../js/plan.js";
+
+const err = (name) => Object.assign(new Error(name), { name });
+
+class FileH {
+  kind = "file";
+  constructor(name, bytes = new Uint8Array()) { this.name = name; this.bytes = bytes; }
+  async getFile() {
+    const b = this.bytes;
+    return { size: b.length, text: async () => new TextDecoder().decode(b), arrayBuffer: async () => b.slice().buffer };
+  }
+  async createWritable() {
+    let next = new Uint8Array();
+    return {
+      write: async (bytes) => { next = new Uint8Array(bytes); },
+      close: async () => { this.bytes = next; }, // committed whole, as the swap file is
+      abort: async () => {},
+    };
+  }
+}
+
+class DirH {
+  kind = "directory";
+  constructor(name) { this.name = name; this.kids = new Map(); }
+  async *entries() { yield* this.kids.entries(); }
+  #get(name, kind, create) {
+    const h = this.kids.get(name);
+    if (h) { if (h.kind !== kind) throw err("TypeMismatchError"); return h; }
+    if (!create) throw err("NotFoundError");
+    const made = kind === "file" ? new FileH(name) : new DirH(name);
+    this.kids.set(name, made);
+    return made;
+  }
+  async getFileHandle(n, o = {}) { return this.#get(n, "file", o.create); }
+  async getDirectoryHandle(n, o = {}) { return this.#get(n, "directory", o.create); }
+  async removeEntry(n, o = {}) {
+    const h = this.kids.get(n);
+    if (!h) throw err("NotFoundError");
+    if (h.kind === "directory" && h.kids.size && !o.recursive) throw err("InvalidModificationError");
+    this.kids.delete(n);
+  }
+}
+
+function put(root, path, text) {
+  const parts = path.split("/");
+  let dir = root;
+  for (const p of parts.slice(0, -1)) dir = dir.kids.get(p) || dir.kids.set(p, new DirH(p)).get(p);
+  dir.kids.set(parts.at(-1), new FileH(parts.at(-1), new TextEncoder().encode(text)));
+}
+function get(root, path) {
+  let h = root;
+  for (const p of path.split("/")) h = h?.kids?.get(p);
+  return h && (h.kind === "file" ? new TextDecoder().decode(h.bytes) : h);
+}
+
+const site = new URL("..", import.meta.url).pathname;
+const entries = await unzip(readFileSync(`${site}releases/beatworks/beatworks-0.1.0-sdcard.zip`));
+const pkg = readPackage(entries, { title: "Beat Works", version: "0.1.0" });
+const files = new Map();
+for (const e of pkg.files) files.set(e.path, { bytes: e.bytes, sha: await sha256(e.bytes) });
+
+async function install(root, opts = {}) {
+  const r = plan(await scan(root), pkg, opts);
+  assert.equal(r.blocked, null);
+  const written = await apply(root, r.actions, files);
+  assert.deepEqual(await verify(root, written, sha256), []);
+  return r;
+}
+
+test("fresh card: every zip file lands, install.json written", async () => {
+  const root = new DirH("MPC SAMPLE");
+  await install(root);
+  for (const e of pkg.files) assert.ok(get(root, e.path) !== undefined, e.path);
+  assert.equal(JSON.parse(get(root, "autorun/install.json")).version, "0.1.0");
+  const again = plan(await scan(root), pkg);
+  assert.equal(again.installed.version, "0.1.0");
+});
+
+test("user data kept: an edited README and samples survive an update", async () => {
+  const root = new DirH("MPC SAMPLE");
+  await install(root);
+  put(root, "BEATWORKS/samples/README.txt", "mine");
+  put(root, "BEATWORKS/samples/A01.wav", "RIFF");
+  await install(root);
+  assert.equal(get(root, "BEATWORKS/samples/README.txt"), "mine");
+  assert.equal(get(root, "BEATWORKS/samples/A01.wav"), "RIFF");
+});
+
+test("another OS moved aside whole, then removal keeps data", async () => {
+  const root = new DirH("MPC SAMPLE");
+  put(root, "autorun/melodee", "bin");
+  put(root, "autorun/lib/x.so", "so");
+  put(root, "autorun/autorun.json", JSON.stringify({ value0: { scripts: [{ message: "Start Melodee?" }] } }));
+  put(root, "autorun.sh", "#!/bin/sh");
+  const r = await install(root, { backup: true, now: new Date(2026, 0, 2, 3, 4) });
+  assert.equal(get(root, "OS-BACKUP-2026-01-02-0304/autorun/lib/x.so"), "so");
+  assert.equal(get(root, "OS-BACKUP-2026-01-02-0304/autorun.sh"), "#!/bin/sh");
+  assert.equal(get(root, "autorun/melodee"), undefined);
+  assert.equal(r.otherSystem, "Melodee");
+  await apply(root, planRemove(await scan(root), "beatworks"), files);
+  assert.equal(get(root, "autorun"), undefined);
+  assert.ok(get(root, "BEATWORKS"));
+  assert.ok(get(root, "OS-BACKUP-2026-01-02-0304"));
+});
+
+test("SampleBoot card: into mods, SampleBoot's files untouched", async () => {
+  const root = new DirH("MPC SAMPLE");
+  put(root, "autorun.sh", "sampleboot top");
+  put(root, "autorun/autorun.sh", "sampleboot runner");
+  put(root, "autorun/sampleboot/sampleboot.sh", "menu");
+  put(root, "autorun/mods/Melodee/melodee", "bin");
+  await install(root);
+  assert.equal(get(root, "autorun.sh"), "sampleboot top");
+  assert.equal(get(root, "autorun/autorun.sh"), "sampleboot runner");
+  assert.ok(get(root, "autorun/mods/Beat Works/beatworks") !== undefined);
+  assert.equal(JSON.parse(get(root, "autorun/mods/Beat Works/install.json")).product, "beatworks");
+});
+
+test("verify catches a file that doesn't read back", async () => {
+  const root = new DirH("MPC SAMPLE");
+  const r = plan(await scan(root), pkg);
+  const written = await apply(root, r.actions, files);
+  put(root, "autorun/beatworks", "corrupt");
+  assert.deepEqual(await verify(root, written, sha256), ["autorun/beatworks"]);
+});

@@ -1,0 +1,61 @@
+# Beat Works installer
+
+A static page that installs **Beat Works** or **Mix Works** on the Akai MPC Sample's SD card, from
+Chrome or Edge on a computer. It downloads the release zip from this site, unpacks it in the
+browser, and writes it to the card through the File System Access API. Then it reads every file
+back to check it. Nothing is uploaded. There is no server code. GitHub Pages serves it as is.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `index.html`, `style.css` | the page (Beat Works' NIGHT theme, IBM Plex Sans) |
+| `js/unzip.js` | zip reader: central directory, `DecompressionStream("deflate-raw")`, CRC-32; `sha256()` |
+| `js/plan.js` | pure planner: what goes where on a given card (top level, SampleBoot `mods/`, another OS) |
+| `js/card.js` | the card: `scan()`, `apply()`, `verify()` through File System Access handles |
+| `js/app.js` | the page's flow |
+| `releases/releases.json` | products and their releases, newest first (zip path, size, SHA-256) |
+| `releases/<product>/<product>-<version>-sdcard.zip` | the zips `make sdcard` builds in `mpcseq/` |
+| `tools/add_release.py` | adds a zip to `releases/` and `releases.json` |
+| `test/` | Node tests (`npm test`): planner cases, the real zips, card.js on in-memory handles |
+
+## Adding a release
+
+```sh
+cd ../mpcseq && make sdcard && cd ../installer
+python3 tools/add_release.py beatworks 0.2.0 ../mpcseq/dist/beatworks/beatworks-sdcard.zip --notes "What changed."
+npm test
+git add releases && git commit -m "Beat Works 0.2.0" && git push
+```
+
+Old releases stay in the version menu. Don't change a published zip: add a new version instead.
+`--replace` is only for fixing one before it goes out.
+
+## What the page does to a card
+
+- **Empty or stock card:** writes the zip's files at the top level.
+- **Beat Works already there:** updates it (version from `autorun/install.json`, which the
+  installer writes).
+- **SampleBoot on the card:** installs into `autorun/mods/Beat Works/`, or the folder that already
+  holds it. SampleBoot's own `autorun.sh` and `autorun/` files are left alone.
+- **Another OS at the top level:** only with the user's OK, moves it whole to
+  `OS-BACKUP-<date>/`. Nothing is deleted.
+- **User data** (`BEATWORKS/`, `MIXWORKS/`, `chords/`): never replaced. Licence files are updated,
+  and read-me files are added only if missing.
+- **Write order:** data, then the program and scripts, then `autorun.json` and `autorun.check`,
+  which are what make it start, and `install.json` last. Each file is committed whole (a swap file).
+
+## Local testing
+
+```sh
+npm run serve   # http://localhost:8000
+npm test
+```
+
+`file://` doesn't work for downloads. Use the local server, or drop a zip on the page.
+
+## Deploying
+
+GitHub repository → Settings → Pages → Deploy from branch `main`, folder `/`. `.nojekyll` makes
+Pages serve the files as they are. The zips are served from the same origin as the page, so
+there's no CORS to set up.

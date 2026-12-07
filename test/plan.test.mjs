@@ -1,0 +1,112 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readPackage, plan, planRemove, otherSystemName } from "../js/plan.js";
+
+const ZIP = ["BEATWORKS/licenses/IBM-Plex-OFL.txt", "BEATWORKS/samples/README.txt", "autorun/autorun.check",
+  "autorun/autorun.json", "autorun/autorun.sh", "autorun/beatworks", "autorun/sampleboot.bmp",
+  "autorun/sampleboot.txt", "autorun.sh", "chords/README.txt", "__MACOSX/autorun/._beatworks"];
+const pkg = readPackage(ZIP.map((path) => ({ path, size: 1 })), { title: "Beat Works", version: "0.2.0" });
+const now = new Date(2026, 11, 7, 9, 5);
+
+const f = (name) => ({ name, kind: "file" });
+const d = (name) => ({ name, kind: "directory" });
+const card = (over = {}) => ({ name: "MPC SAMPLE", top: [], autorun: null, sampleboot: false, mods: [],
+  install: null, autorunJson: null, ...over });
+const paths = (r) => r.actions.map((a) => a.path || `${a.from}->${a.to}`);
+
+test("package: junk dropped, id from the program", () => {
+  assert.equal(pkg.id, "beatworks");
+  assert.ok(!pkg.files.some((x) => x.path.includes("__MACOSX")));
+  assert.throws(() => readPackage([{ path: "autorun/autorun.json" }]), /no program/);
+});
+
+test("empty card: top level, data first, runner json/check then install.json last", () => {
+  const r = plan(card(), pkg, { now });
+  assert.equal(r.mode, "top");
+  assert.equal(r.blocked, null);
+  const p = paths(r);
+  assert.deepEqual(p.slice(-3), ["autorun/autorun.json", "autorun/autorun.check", "autorun/install.json"]);
+  assert.ok(p.indexOf("autorun/beatworks") < p.indexOf("autorun/autorun.json"));
+  assert.ok(p.indexOf("BEATWORKS/samples/README.txt") < p.indexOf("autorun/beatworks"));
+  const op = Object.fromEntries(r.actions.map((a) => [a.path, a.op]));
+  assert.equal(op["BEATWORKS/licenses/IBM-Plex-OFL.txt"], "write");
+  assert.equal(op["BEATWORKS/samples/README.txt"], "write-if-missing");
+  assert.equal(op["chords/README.txt"], "write-if-missing");
+  assert.equal(op["autorun.sh"], "write");
+  assert.equal(JSON.parse(r.actions.at(-1).text).version, "0.2.0");
+});
+
+test("update: installed version read from install.json", () => {
+  const r = plan(card({ top: [d("autorun"), f("autorun.sh"), d("BEATWORKS")], autorun: [f("beatworks"), f("autorun.json")],
+    install: { version: "0.1.0" } }), pkg, { now });
+  assert.deepEqual(r.installed, { version: "0.1.0", folder: "autorun/" });
+  assert.ok(!r.actions.some((a) => a.op === "move"));
+});
+
+test("install from before install.json: version unknown", () => {
+  const r = plan(card({ top: [d("autorun")], autorun: [f("beatworks")] }), pkg, { now });
+  assert.equal(r.installed.version, "unknown");
+});
+
+test("another OS at the top: blocked until backup chosen, then moved aside first", () => {
+  const c = card({ top: [d("autorun"), f("autorun.sh")], autorun: [f("melodee"), f("autorun.json")],
+    autorunJson: JSON.stringify({ value0: { scripts: [{ message: "Start Melodee?" }] } }) });
+  const no = plan(c, pkg, { now });
+  assert.equal(no.otherSystem, "Melodee");
+  assert.match(no.blocked, /Melodee is installed/);
+  assert.equal(no.actions.length, 0);
+  const yes = plan(c, pkg, { now, backup: true });
+  assert.equal(yes.blocked, null);
+  assert.equal(yes.backupFolder, "OS-BACKUP-2026-12-07-0905");
+  assert.deepEqual(paths(yes).slice(0, 2), ["autorun->OS-BACKUP-2026-12-07-0905/autorun", "autorun.sh->OS-BACKUP-2026-12-07-0905/autorun.sh"]);
+});
+
+test("Mix Works at the top counts as another system for Beat Works", () => {
+  const r = plan(card({ top: [d("autorun")], autorun: [f("mixworks")], install: { title: "Mix Works", version: "0.1.0" } }), pkg, { now });
+  assert.equal(r.otherSystem, "Mix Works");
+});
+
+test("SampQOL found by its module", () => {
+  assert.equal(otherSystemName(card({ autorun: [f("mpcqol_hook.so")] })), "SampQOL OS");
+});
+
+test("SampleBoot: into mods, its top-level autorun.sh left alone, mpcqol.conf warned", () => {
+  const c = card({ top: [d("autorun"), f("autorun.sh"), f("mpcqol.conf")], autorun: [d("mods"), d("sampleboot")], sampleboot: true,
+    mods: [{ name: "Melodee 0.10", files: ["melodee"], install: null }] });
+  const r = plan(c, pkg, { now });
+  assert.equal(r.mode, "sampleboot");
+  assert.equal(r.folder, "autorun/mods/Beat Works/");
+  assert.ok(!paths(r).includes("autorun.sh"));
+  assert.ok(paths(r).includes("autorun/mods/Beat Works/beatworks"));
+  assert.ok(paths(r).includes("BEATWORKS/samples/README.txt"));
+  assert.equal(r.warnings.length, 1);
+});
+
+test("SampleBoot: our renamed mod folder is found and updated in place", () => {
+  const c = card({ top: [d("autorun")], autorun: [d("mods"), d("sampleboot")], sampleboot: true,
+    mods: [{ name: "BW dev", files: ["beatworks", "install.json"], install: { version: "0.1.0" } }] });
+  const r = plan(c, pkg, { now });
+  assert.equal(r.folder, "autorun/mods/BW dev/");
+  assert.equal(r.installed.version, "0.1.0");
+  assert.deepEqual(planRemove(c, "beatworks"), [{ op: "remove", path: "autorun/mods/BW dev" }]);
+});
+
+test("SampleBoot: a foreign folder with our name gets a versioned name", () => {
+  const c = card({ top: [d("autorun")], autorun: [d("mods"), d("sampleboot")], sampleboot: true,
+    mods: [{ name: "Beat Works", files: ["other"], install: null }] });
+  assert.equal(plan(c, pkg, { now }).folder, "autorun/mods/Beat Works 0.2.0/");
+});
+
+test("wrong folder picked", () => {
+  assert.match(plan(card({ name: "autorun" }), pkg).blocked, /Pick the card itself/);
+  assert.match(plan(card({ name: "me", top: ["Desktop", "Documents", "Library"].map(d) }), pkg).blocked, /folder of this computer/);
+  const big = plan(card({ name: "Stuff", top: Array.from({ length: 40 }, (_, i) => f(`x${i}`)) }), pkg);
+  assert.equal(big.blocked, null);
+  assert.match(big.confirm, /really the SD card/);
+});
+
+test("remove at the top: autorun and autorun.sh, never the data", () => {
+  const c = card({ top: [d("autorun"), f("autorun.sh"), d("BEATWORKS")], autorun: [f("beatworks")] });
+  assert.deepEqual(planRemove(c, "beatworks").map((a) => a.path), ["autorun", "autorun.sh"]);
+  assert.deepEqual(planRemove(card({ top: [d("autorun")], autorun: [f("melodee")] }), "beatworks"), []);
+});
