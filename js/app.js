@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=03eb3cc0b0";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=03eb3cc0b0";
-import { scan, apply, verify } from "./card.js?v=03eb3cc0b0";
+import { unzip, sha256 } from "./unzip.js?v=aad71dfdb7";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=aad71dfdb7";
+import { scan, apply, verify } from "./card.js?v=aad71dfdb7";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -174,7 +174,7 @@ function chooseRelease(product, release) {
 
 function chooseFile(file) {
   if (!file) return;
-  const version = /-(\d+\.\d+\.\d+[^-]*)-sdcard\.zip$/i.exec(file.name)?.[1];
+  const version = /(\d+\.\d+\.\d+(?:\.\d+)?)/.exec(file.name)?.[1]; // any version in the name
   choose(file.name, async () => openZip(new Uint8Array(await file.arrayBuffer()), { version }));
 }
 
