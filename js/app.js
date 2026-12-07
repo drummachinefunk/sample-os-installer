@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=fedb17459c";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=fedb17459c";
-import { scan, apply, verify } from "./card.js?v=fedb17459c";
+import { unzip, sha256 } from "./unzip.js?v=71fcaf831f";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=71fcaf831f";
+import { scan, apply, verify } from "./card.js?v=71fcaf831f";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -354,7 +354,7 @@ async function run(kind, r, files, pkg) {
       : `${pkg.title} ${pkg.version}${r.sampleBoot ? " and SampleBoot are" : " is"} installed`),
     el("ol", { class: "how" },
       el("li", {}, "Eject ", el("b", {}, S.card.name || "the card"), " on this computer (Finder or File Explorer)."),
-      el("li", {}, "If the MPC is connected, turn off SD Card Access in the MIDI Config. If you used a card reader, put the card back in the MPC."),
+      el("li", {}, "If the MPC is connected, turn off SD Card Access in Projects. If you used a card reader, put the card back in the MPC."),
       kind === "remove" ? null : el("li", {}, "Restart the MPC. ", r.mode === "sampleboot"
         ? `In the SampleBoot menu, turn the encoder to ${pkg.title}${kept ? ` (or ${kept})` : ""} and push it. `
         : "", "On firmware 1.4, Developer Mode has to be on, and the MPC asks before starting.")),
