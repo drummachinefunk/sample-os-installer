@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=0536bbb214";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=0536bbb214";
-import { scan, apply, verify } from "./card.js?v=0536bbb214";
+import { unzip, sha256 } from "./unzip.js?v=ad932fd976";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=ad932fd976";
+import { scan, apply, verify } from "./card.js?v=ad932fd976";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -343,7 +343,8 @@ async function run(kind, r, files, pkg) {
     const why = failed ? (failed.name === "NotAllowedError" ? "The browser wasn't allowed to write to the card." : `${failed.message}.`)
       : "Some files didn't read back correctly. The card may be full, locked or failing.";
     $("#done").replaceChildren(el("h1", {}, "That didn't work"), note(why, true),
-      el("p", {}, "Nothing is deleted. If a system was being moved, it is in a SAMPLEBOOT-MOVE or OS-BACKUP folder on the card. Try again, or try another card."),
+      el("p", {}, kind === "remove" ? "Your samples and projects are untouched. Try again: it picks up where it stopped."
+        : "Nothing is deleted. If a system was being moved, it is in a SAMPLEBOOT-MOVE or OS-BACKUP folder on the card. Try again, or try another card."),
       el("div", { class: "actions" }, button("Try again", async () => { if (await rescan()) show("plan"); }, "primary")));
     show("done");
     return;

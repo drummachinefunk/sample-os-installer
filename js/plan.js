@@ -69,7 +69,7 @@ function sampleBootSteps(card, pkg, sb, now) {
   const tmp = `SAMPLEBOOT-MOVE-${stamp(now)}`;
   let kept = null, replaced = false;
   if (card.autorun?.length) {
-    if (has(card.autorun, pkg.id, "file")) {
+    if (topIsMine(card, pkg.id)) {
       replaced = true;
       steps.push({ op: "remove", path: "autorun" });
       if (has(card.top, "autorun.sh", "file")) steps.push({ op: "remove", path: "autorun.sh" });
@@ -112,6 +112,12 @@ export function otherSystemName(card) {
   if (card.autorun?.some((e) => /^mpcqol.*\.so$/.test(e.name))) return "SampQOL OS";
   return "another system";
 }
+
+// A SampleBoot menu folder holding the product: its program, in it or one folder down, or the
+// install.json the installer wrote (all that is left of a removal that stopped halfway).
+const isMine = (m, id) => m.files.includes(id) || !!m.inner?.includes(id) || m.install?.product === id;
+// The same for the card's own autorun/.
+const topIsMine = (card, id) => has(card.autorun, id, "file") || (!!card.autorun?.length && card.install?.product === id);
 
 const has = (list, name, kind) => !!list?.some((e) => e.name === name && (!kind || e.kind === kind));
 
@@ -167,7 +173,7 @@ export function plan(card, pkg, opts = {}) {
 
   if (card.sampleboot) {
     // A system's files are in mods/<name>/, or in mods/<name>/autorun/ for a release copied as it is.
-    const mine = card.mods.find((m) => m.files.includes(pkg.id) || m.inner?.includes(pkg.id));
+    const mine = card.mods.find((m) => isMine(m, pkg.id));
     let name = mine ? mine.name : pkg.title;
     if (!mine && card.mods.some((m) => m.name === name)) name = `${pkg.title} ${pkg.version}`;
     if (!mine && card.mods.some((m) => m.name === name)) {
@@ -179,7 +185,7 @@ export function plan(card, pkg, opts = {}) {
       result.warnings.push("mpcqol.conf (SampQOL's settings) is on the card. SampleBoot mounts it for every system, and then SD Card Access in Beat Works can't hand the card over. If it says IN USE, set ROOT_FILES=\"\" in autorun/sampleboot/sampleboot.conf.");
     }
   } else if (card.autorun?.length) {
-    if (has(card.autorun, pkg.id, "file")) {
+    if (topIsMine(card, pkg.id)) {
       result.installed = { version: card.install?.version || "unknown", folder: "autorun/" };
     } else {
       result.otherSystem = otherSystemName(card);
@@ -223,10 +229,10 @@ export function plan(card, pkg, opts = {}) {
 // its data folder.
 export function planRemove(card, id) {
   if (card.sampleboot) {
-    const mine = card.mods.find((m) => m.files.includes(id) || m.inner?.includes(id));
+    const mine = card.mods.find((m) => isMine(m, id));
     return mine ? [{ op: "remove", path: `autorun/mods/${mine.name}` }] : [];
   }
-  if (!has(card.autorun, id, "file")) return [];
+  if (!topIsMine(card, id)) return [];
   const steps = [{ op: "remove", path: "autorun" }];
   if (has(card.top, "autorun.sh", "file")) steps.push({ op: "remove", path: "autorun.sh" });
   return steps;

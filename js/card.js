@@ -90,10 +90,16 @@ async function writeFile(root, path, bytes) {
   }
 }
 
+// macOS keeps a file's extended attributes on exFAT in a hidden "._name" file beside it, made and
+// deleted with it. Chrome tags every file it writes (quarantine, where from), so each one gets
+// one. They are never copied; they vanish under us when their file is deleted.
+const APPLE_DOUBLE = /^\._/;
+const gone = (e) => e.name === "NotFoundError";
+
 async function copyTree(handle, root, to) {
   if (handle.kind === "file") return writeFile(root, to, new Uint8Array(await (await handle.getFile()).arrayBuffer()));
   await dirAt(root, parts(to), true);
-  for await (const [name, h] of handle.entries()) await copyTree(h, root, `${to}/${name}`);
+  for await (const [name, h] of handle.entries()) if (!APPLE_DOUBLE.test(name)) await copyTree(h, root, `${to}/${name}`);
 }
 
 // A real rename where the browser has handle.move() (fast: an OS can be tens of MB). False if not.
@@ -108,16 +114,56 @@ async function rename(root, handle, to) {
   }
 }
 
+// One entry at a time, not removeEntry(recursive): Chrome lists a folder first, and when deleting a
+// file takes its "._" twin with it, Chrome's own delete fails on the twin and stops halfway.
+async function removeIn(dir, name) {
+  let h;
+  try {
+    h = await child(dir, name, "directory") || await child(dir, name, "file");
+  } catch (e) {
+    if (gone(e)) return;
+    throw e;
+  }
+  if (!h) return;
+  if (h.kind === "directory") {
+    const names = [];
+    for await (const [n] of h.entries()) names.push(n);
+    // real files first: their "._" twins may go with them
+    names.sort((a, b) => APPLE_DOUBLE.test(a) - APPLE_DOUBLE.test(b));
+    for (const n of names) await removeIn(h, n);
+  }
+  for (let tries = 0; ; tries++) {
+    try {
+      await dir.removeEntry(name, { recursive: true });
+      return;
+    } catch (e) {
+      if (gone(e)) return;
+      // a "._" twin written meanwhile: empty it again, once
+      if (e.name !== "InvalidModificationError" || tries > 0 || h.kind !== "directory") throw e;
+      for await (const [n] of h.entries()) await removeIn(h, n);
+    }
+  }
+}
+
 async function remove(root, path) {
   const p = parts(path);
-  const dir = await dirAt(root, p.slice(0, -1), false);
-  await dir.removeEntry(p.at(-1), { recursive: true });
+  await removeIn(await dirAt(root, p.slice(0, -1), false), p.at(-1));
+}
+
+// The "._" twins of the files we wrote: only macOS's tags, so take them off (best effort).
+async function dropTwins(root, paths) {
+  for (const path of paths) {
+    const p = parts(path);
+    try {
+      await (await dirAt(root, p.slice(0, -1), false)).removeEntry(`._${p.at(-1)}`);
+    } catch { /* none, or not allowed: harmless */ }
+  }
 }
 
 // files: Map zip path -> {bytes, sha}. onStep(i, count, action, outcome).
 // Returns [{path, sha}] of everything written, for verify().
 export async function apply(root, actions, files, onStep = () => {}) {
-  const written = [];
+  const written = [], texts = [];
   for (let i = 0; i < actions.length; i++) {
     const a = actions[i];
     let outcome = "done";
@@ -131,6 +177,7 @@ export async function apply(root, actions, files, onStep = () => {}) {
       }
     } else if (a.op === "write-text") {
       await writeFile(root, a.path, new TextEncoder().encode(a.text));
+      texts.push(a.path);
     } else if (a.op === "move") {
       const h = await lookup(root, a.from);
       if (!h) outcome = "missing";
@@ -147,6 +194,7 @@ export async function apply(root, actions, files, onStep = () => {}) {
     }
     onStep(i + 1, actions.length, a, outcome);
   }
+  await dropTwins(root, [...written.map((w) => w.path), ...texts]);
   return written;
 }
 

@@ -19,7 +19,11 @@ class FileH {
     let next = new Uint8Array();
     return {
       write: async (bytes) => { next = new Uint8Array(bytes); },
-      close: async () => { this.bytes = next; }, // committed whole, as the swap file is
+      close: async () => { // committed whole, as the swap file is
+        this.bytes = next;
+        // macOS on exFAT: Chrome's tags land in a "._" twin
+        if (this.parent?.mac && !this.name.startsWith("._")) this.parent.kids.set(`._${this.name}`, new FileH(`._${this.name}`, new Uint8Array(4096)));
+      },
       abort: async () => {},
     };
   }
@@ -27,23 +31,32 @@ class FileH {
 
 class DirH {
   kind = "directory";
-  constructor(name) { this.name = name; this.kids = new Map(); }
+  constructor(name, mac = false) { this.name = name; this.kids = new Map(); this.mac = mac; }
   async *entries() { yield* this.kids.entries(); }
   #get(name, kind, create) {
     const h = this.kids.get(name);
     if (h) { if (h.kind !== kind) throw err("TypeMismatchError"); return h; }
     if (!create) throw err("NotFoundError");
-    const made = kind === "file" ? new FileH(name) : new DirH(name);
+    const made = kind === "file" ? new FileH(name) : new DirH(name, this.mac);
+    made.parent = this;
     this.kids.set(name, made);
     return made;
   }
   async getFileHandle(n, o = {}) { return this.#get(n, "file", o.create); }
   async getDirectoryHandle(n, o = {}) { return this.#get(n, "directory", o.create); }
+  #drop(n) {
+    this.kids.delete(n);
+    if (this.mac) this.kids.delete(`._${n}`); // macOS deletes the twin with its file
+  }
   async removeEntry(n, o = {}) {
     const h = this.kids.get(n);
     if (!h) throw err("NotFoundError");
     if (h.kind === "directory" && h.kids.size && !o.recursive) throw err("InvalidModificationError");
-    this.kids.delete(n);
+    if (h.kind === "directory" && this.mac) {
+      // Chrome's recursive delete: lists first, then deletes each name it listed
+      for (const k of [...h.kids.keys()]) await h.removeEntry(k, { recursive: true });
+    }
+    this.#drop(n);
   }
 }
 
@@ -153,4 +166,22 @@ test("SampleBoot over another OS: the OS lands in the menu as its release was, w
   assert.equal(after.sampleboot, true);
   assert.deepEqual(after.mods.map((m) => m.name).sort(), ["Beat Works", "Melodee", "_template"]);
   assert.equal(plan(after, pkg).installed.version, "0.1.0");
+});
+
+test("macOS twins: Remove finishes, and our writes leave none behind", async () => {
+  const root = new DirH("M8", true);
+  put(root, "autorun/sampleboot/sampleboot.sh", "menu");
+  root.kids.get("autorun").mac = root.kids.get("autorun").kids.get("sampleboot").mac = true;
+  const r = await install(root);
+  const folder = get(root, "autorun/mods/Beat Works");
+  assert.deepEqual([...folder.kids.keys()].filter((n) => n.startsWith("._")), [], "twins dropped after install");
+  // a removal that stopped halfway on a twin (Chrome's own recursive delete) left only some files
+  for (const n of ["beatworks", "autorun.sh"]) { folder.kids.set(`._${n}`, new FileH(`._${n}`)); }
+  folder.kids.delete("beatworks");
+  const half = await scan(root);
+  assert.equal(plan(half, pkg).installed.version, "0.1.0", "still found by install.json");
+  await apply(root, planRemove(half, "beatworks"), files);
+  assert.equal(get(root, "autorun/mods/Beat Works"), undefined);
+  assert.ok(get(root, "autorun/sampleboot/sampleboot.sh"));
+  assert.equal(r.mode, "sampleboot");
 });
