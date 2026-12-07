@@ -17,7 +17,7 @@ const paths = (r) => r.actions.map((a) => a.path || `${a.from}->${a.to}`);
 test("package: junk dropped, id from the program", () => {
   assert.equal(pkg.id, "beatworks");
   assert.ok(!pkg.files.some((x) => x.path.includes("__MACOSX")));
-  assert.throws(() => readPackage([{ path: "autorun/autorun.json" }]), /no program/);
+  assert.throws(() => readPackage([{ path: "autorun/autorun.json" }]), /isn.t a system for the MPC Sample/);
 });
 
 test("empty card: top level, data first, runner json/check then install.json last", () => {
@@ -201,4 +201,42 @@ test("an autorun folder that starts nothing (leftover data) isn't another system
   const r = plan(card({ top: [f("autorun.sh"), d("autorun")], autorun: [f("beatworks.log"), d("projects"), d("samples")] }), pkg, { now });
   assert.equal(r.otherSystem, null);
   assert.equal(r.blocked, null);
+});
+
+// Other systems' release zips, as "Use a ZIP" gets them.
+const zipOf = (paths, json) => paths.map((path) => ({ path, size: 1,
+  bytes: path.endsWith("autorun/autorun.json") ? new TextEncoder().encode(JSON.stringify({ value0: { scripts: [{ message: json }] } })) : undefined }));
+
+test("a zip in a folder (DFOS): folder taken off, only autorun.sh and autorun/ kept, program by its name", () => {
+  const p = readPackage(zipOf(["DFOS V.0.3.9/README.txt", "DFOS V.0.3.9/licenses/x.txt", "DFOS V.0.3.9/autorun.sh",
+    "DFOS V.0.3.9/autorun/autorun.sh", "DFOS V.0.3.9/autorun/autorun.json", "DFOS V.0.3.9/autorun/autorun.check",
+    "DFOS V.0.3.9/autorun/dfos", "DFOS V.0.3.9/autorun/dfos-plug", "DFOS V.0.3.9/autorun/plugins/a.so"], "Start DFOS?"), { version: "0.3.9" });
+  assert.equal(p.id, "dfos");
+  assert.equal(p.title, "DFOS");
+  assert.equal(p.release, true);
+  assert.deepEqual(p.files.map((f) => f.path).filter((x) => !x.startsWith("autorun/")), ["autorun.sh"]);
+});
+
+test("a program that is a folder (Melodee): found, installed into the menu as its release is, removed cleanly", () => {
+  const p = readPackage(zipOf(["autorun.sh", "autorun/autorun.sh", "autorun/autorun.json", "autorun/autorun.check",
+    "autorun/melodee/app", "autorun/melodee/VERSION"], "Start Melodee?"), { version: "0.13.1" });
+  assert.equal(p.id, "melodee");
+  assert.equal(p.title, "Melodee");
+  const c = card({ top: [d("autorun"), f("autorun.sh")], autorun: [d("mods"), d("sampleboot")], sampleboot: true, mods: [] });
+  const r = plan(c, p, { now });
+  assert.equal(r.folder, "autorun/mods/Melodee/autorun/");
+  assert.ok(paths(r).includes("autorun/mods/Melodee/autorun.sh"));
+  const after = card({ ...c, mods: [{ name: "Melodee", files: ["autorun", "autorun.sh"], inner: ["autorun.json", "melodee"], install: null }] });
+  assert.equal(plan(after, p, { now }).installed.folder, "autorun/mods/Melodee/autorun/");
+  const rm = planRemove(after, "melodee", p).map((a) => `${a.op} ${a.path}`);
+  assert.ok(rm.includes("remove-file autorun/mods/Melodee/autorun/melodee/app"));
+  assert.ok(rm.includes("remove-dir-if-empty autorun/mods/Melodee/autorun/melodee"));
+  assert.ok(rm.includes("remove-file autorun/mods/Melodee/autorun.sh"));
+  // at the top level, the folder program counts as ours
+  assert.equal(plan(card({ top: [d("autorun")], autorun: [d("melodee"), f("autorun.json")] }), p, { now }).installed.folder, "autorun/");
+});
+
+test("not a system: a plain message, no product named", () => {
+  assert.throws(() => readPackage(zipOf(["photos/a.jpg"])), /^Error: this ZIP isn't a system for the MPC Sample: there is no autorun\/autorun.json in it$/);
+  assert.throws(() => readPackage(zipOf(["autorun/autorun.sh", "autorun/autorun.json", "autorun/autorun.check"])), /there is no program/);
 });

@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=72d3149239";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=72d3149239";
-import { scan, apply, verify } from "./card.js?v=72d3149239";
+import { unzip, sha256 } from "./unzip.js?v=6095a0da81";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=6095a0da81";
+import { scan, apply, verify } from "./card.js?v=6095a0da81";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -147,8 +147,7 @@ async function download(url, size, token) {
 
 async function openZip(bytes, meta) {
   const entries = await unzip(bytes);
-  const text = entries.find((e) => e.path === "autorun/sampleboot.txt");
-  const pkg = readPackage(entries, { ...meta, sampleBootTxt: text && new TextDecoder().decode(text.bytes) });
+  const pkg = readPackage(entries, meta);
   const files = new Map();
   for (const e of pkg.files) files.set(e.path, { bytes: e.bytes, sha: await sha256(e.bytes) });
   return { pkg, files };

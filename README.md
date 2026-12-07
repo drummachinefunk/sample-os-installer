@@ -53,6 +53,9 @@ Old releases stay in the version menu. Don't change a published zip: add a new v
   moves into the menu.
 - **User data** (`BEATWORKS/`, `MIXWORKS/`, `chords/`): never replaced. Licence files are updated,
   and read-me files are added only if missing.
+- **Use a ZIP:** also takes other systems' release zips, flat (Melodee) or inside a folder (DFOS).
+  Only their `autorun.sh` and `autorun/` go on the card; under SampleBoot they go into the menu as
+  their release is (`autorun/mods/<name>/autorun/` and `autorun.sh`).
 - **Nothing of the user's is deleted.** Remove takes off only the files the install wrote (listed
   in `install.json`), then the folder if nothing else is in it. A leftover `autorun.sh` is renamed
   `autorun.sh-before-<product>-<date>`. A move never lands on something that exists, and without

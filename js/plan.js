@@ -19,24 +19,48 @@ const CARD_SIGNS = /^(autorun|autorun\.sh|beatworks|mixworks|mpcseq|mpcmidi|samp
 // cards from other devices have those). A hint to ask, never a reason to refuse.
 const HOME_SIGNS = /^(desktop|documents|downloads|library|applications|users|windows|program files|\.ssh|\.config)$/i;
 
-// Files from a zip ([{path, size}]) and its autorun/sampleboot.txt, if any -> the package.
+// A system's release zip -> the package. Two layouts are read:
+//   flat: the card's top level as it is (autorun.sh, autorun/, data folders): ours, Melodee
+//   in a folder: "DFOS V.0.3.9/autorun.sh", ".../autorun/", beside its manual and licences
+// Of another system's zip, only autorun.sh and autorun/ go on the card.
+// The program (the package's id) is what in autorun/ isn't the firmware's autorun.* or
+// SampleBoot's sampleboot.*: a file (beatworks) or a folder (melodee/). With several (DFOS:
+// dfos, dfos-plug, plugins/...), the one named like the system ("Start DFOS?" -> dfos).
 export function readPackage(entries, { title, version, sampleBootTxt } = {}) {
-  const files = entries.filter((e) => !JUNK.test(e.path));
-  const programs = files
-    .map((e) => e.path.match(/^autorun\/([^/.]+)$/)?.[1])
-    .filter(Boolean);
-  if (programs.length !== 1) {
-    throw new Error(programs.length ? `more than one program in autorun/: ${programs.join(", ")}` :
-      "this zip has no program in autorun/: not a Beat Works card zip");
-  }
+  let files = entries.filter((e) => !JUNK.test(e.path));
+  const top = /^[^/]+\//.exec(files[0]?.path || "")?.[0];
+  const wrapped = top && top !== "autorun/" && files.every((e) => e.path.startsWith(top));
+  if (wrapped) files = files.map((e) => ({ ...e, path: e.path.slice(top.length) }));
+  // Another system's zip (no sampleboot.txt, which ours carry): its manual, README and licences
+  // stay out of the card's top level.
+  const ours = files.some((e) => e.path === "autorun/sampleboot.txt");
+  if (wrapped || !ours) files = files.filter((e) => e.path === "autorun.sh" || e.path.startsWith("autorun/"));
   for (const need of ["autorun/autorun.json", "autorun/autorun.sh", "autorun/autorun.check"]) {
-    if (!files.some((e) => e.path === need)) throw new Error(`this zip has no ${need}`);
+    if (!files.some((e) => e.path === need)) {
+      throw new Error(`this ZIP isn't a system for the MPC Sample: there is no ${need} in it`);
+    }
   }
-  const id = programs[0];
+  const text = (path) => {
+    const e = files.find((f) => f.path === path);
+    return e?.bytes ? new TextDecoder().decode(e.bytes) : null;
+  };
+  sampleBootTxt ??= text("autorun/sampleboot.txt");
+  const named = nameFromAutorunJson(text("autorun/autorun.json"));
+  const programs = [...new Set(files.map((e) => /^autorun\/([^/]+)/.exec(e.path)?.[1]).filter(Boolean))]
+    .filter((n) => !/^(autorun|sampleboot)\./i.test(n) && !/^\._/.test(n)).sort();
+  const plain = programs.filter((n) => !n.includes("."));
+  const key = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const id = (plain.length === 1 ? plain[0] : null)
+    || (named && plain.find((n) => key(n) === key(named)))
+    || plain[0] || programs[0];
+  if (!id) throw new Error("this ZIP isn't a system for the MPC Sample: there is no program in its autorun folder");
   return {
     id,
-    title: title || sampleBootTxt?.trim() || id,
+    title: title || sampleBootTxt?.split("\n")[0].trim() || named || id,
     version: version || "unknown",
+    // Ours carry sampleboot.txt and start from a plain menu folder; others go into SampleBoot's
+    // menu as their release is (mods/<name>/autorun/ and autorun.sh), the layout it starts.
+    release: !ours,
     files,
   };
 }
@@ -108,6 +132,17 @@ function stamp(now) {
 // Programs whose file name isn't the name people know them by.
 const KNOWN = { "mpc-os": "MPC 600 S" };
 
+// "Start Melodee?" (first line of the question in autorun.json) -> "Melodee".
+function nameFromAutorunJson(text) {
+  try {
+    const msg = JSON.parse(text || "")?.value0?.scripts?.[0]?.message || "";
+    const m = /^\s*(?:Start|Run|Launch|Boot)\s+(.+?)\s*\??\s*$/i.exec(msg.split("\n")[0]);
+    return m ? KNOWN[m[1]] || m[1] : null;
+  } catch {
+    return null; // not JSON
+  }
+}
+
 // The name of what is in the card's autorun/, when it isn't us, from what its files say: the
 // installer's install.json, the name it gives SampleBoot's menu (sampleboot.txt), the question
 // in its autorun.json ("Start Melodee?", first line), else its program's file name.
@@ -117,11 +152,8 @@ export function otherSystemName(card) {
   if (menu) return menu;
   if (card.autorun?.some((e) => /^mpcqol.*\.so$/.test(e.name))) return "SampQOL OS";
   const program = card.autorun?.find((e) => e.kind === "file" && /^[a-z][\w-]*$/i.test(e.name) && !/^autorun$/i.test(e.name))?.name;
-  try {
-    const msg = JSON.parse(card.autorunJson || "")?.value0?.scripts?.[0]?.message || "";
-    const m = /^\s*(?:Start|Run|Launch|Boot)\s+(.+?)\s*\??\s*$/i.exec(msg.split("\n")[0]);
-    if (m) return KNOWN[m[1]] || m[1];
-  } catch { /* not JSON: fall through */ }
+  const named = nameFromAutorunJson(card.autorunJson);
+  if (named) return named;
   if (program) return KNOWN[program] || program[0].toUpperCase() + program.slice(1);
   return "another system";
 }
@@ -130,7 +162,7 @@ export function otherSystemName(card) {
 // install.json the installer wrote (all that is left of a removal that stopped halfway).
 const isMine = (m, id) => m.files.includes(id) || !!m.inner?.includes(id) || m.install?.product === id;
 // The same for the card's own autorun/.
-const topIsMine = (card, id) => has(card.autorun, id, "file") || (!!card.autorun?.length && card.install?.product === id);
+const topIsMine = (card, id) => has(card.autorun, id) || (!!card.autorun?.length && card.install?.product === id);
 
 const has = (list, name, kind) => !!list?.some((e) => e.name === name && (!kind || e.kind === kind));
 // An autorun/ that starts something: without autorun.sh or autorun.json it holds only leftover
@@ -204,7 +236,8 @@ export function plan(card, pkg, opts = {}) {
     if (!mine && mods.some((m) => m.name === name)) {
       return { ...result, blocked: `SampleBoot already has a folder "autorun/mods/${name}" that isn't ${pkg.title}. Rename it and try again.` };
     }
-    result.folder = `autorun/mods/${name}/${mine && !mine.files.includes(pkg.id) ? "autorun/" : ""}`;
+    const inner = mine ? !mine.files.includes(pkg.id) : !!pkg.release;
+    result.folder = `autorun/mods/${name}/${inner ? "autorun/" : ""}`;
     if (mine) result.installed = { version: mine.install?.version || "unknown", folder: result.folder };
     if (has(card.top, "mpcqol.conf", "file")) {
       result.warnings.push("mpcqol.conf (SampQOL's settings) is on the card. SampleBoot mounts it for every system, and then SD Card Access in Beat Works can't hand the card over. If it says IN USE, set ROOT_FILES=\"\" in autorun/sampleboot/sampleboot.conf.");
