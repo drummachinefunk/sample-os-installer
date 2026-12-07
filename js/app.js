@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=82c126d2db";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=82c126d2db";
-import { scan, apply, verify } from "./card.js?v=82c126d2db";
+import { unzip, sha256 } from "./unzip.js?v=03a5ed8612";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=03a5ed8612";
+import { scan, apply, verify } from "./card.js?v=03a5ed8612";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -324,12 +324,6 @@ function renderPlan() {
   }
   for (const w of r.warnings) parts.push(note(w));
 
-  if (r.actions.length && !sbWaiting) {
-    parts.push(el("details", { class: "files-box" }, el("summary", {}, `Show the ${r.actions.length} steps`),
-      el("ul", { class: "files" }, r.actions.map((a) => el("li", {},
-        el("span", { class: "tag" }, { "write-if-missing": "if missing", "write-text": "write" }[a.op] || a.op),
-        el("span", { class: "path" }, a.op === "move" ? `${a.from} → ${a.to}` : a.path))))));
-  }
   const canInstall = !r.blocked && !sbWaiting && (!r.confirm || S.confirmed);
   const remove = planRemove(S.card, pkg.id);
   const files = withSB && S.sb.ready ? new Map([...S.ready.files, ...S.sb.ready.files]) : S.ready.files;

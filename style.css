@@ -90,11 +90,6 @@ select {
 .choice { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 14px; cursor: pointer; }
 .choice input { margin-top: 6px; accent-color: var(--accent); width: 16px; height: 16px; }
 
-.files-box summary { cursor: pointer; color: var(--dim); font-size: 15px; }
-.files { list-style: none; padding: 0; margin: 10px 0 0; font-size: 13px; max-height: 260px; overflow: auto; }
-.files li { display: flex; gap: 12px; padding: 4px 2px; border-bottom: 1px solid var(--line); }
-.files .tag { flex: none; width: 84px; font-weight: 600; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; padding-top: 2px; color: var(--dim); }
-.files .path { font-family: ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
 
 .progress { height: 10px; background: var(--raised); border-radius: 5px; overflow: hidden; margin: 8px 0 12px; }
 .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .1s; }
