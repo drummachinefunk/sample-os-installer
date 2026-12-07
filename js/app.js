@@ -1,8 +1,8 @@
 // The page, one step at a time: product -> connect -> plan -> work -> done.
 // The zip downloads in the background from the moment a product is chosen.
-import { unzip, sha256 } from "./unzip.js?v=96eb82f7f6";
-import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=96eb82f7f6";
-import { scan, apply, verify } from "./card.js?v=96eb82f7f6";
+import { unzip, sha256 } from "./unzip.js?v=e198e89299";
+import { readPackage, readSampleBoot, plan, planRemove } from "./plan.js?v=e198e89299";
+import { scan, apply, verify } from "./card.js?v=e198e89299";
 
 const $ = (sel) => document.querySelector(sel);
 const canWrite = "showDirectoryPicker" in window;
@@ -385,13 +385,18 @@ async function run(kind, r, files, pkg) {
     el("ol", { class: "how" },
       el("li", {}, "Eject ", el("b", {}, S.card.name || "the card"), " on this computer (Finder or File Explorer)."),
       el("li", {}, "If the MPC is connected, turn off SD Card Access on it. If you used a card reader, put the card back in the MPC."),
-      kind === "remove" || !is14() ? null : el("li", {}, "If Developer Mode isn't on yet: hold SHIFT and press PAD 8 (MIDI Config), and under ",
-        el("b", {}, "Dev Enhancements (Beta)"), " turn on ", el("b", {}, "Developer Mode"),
-        ". Firmware 1.4 only runs a card's system with it on (the MPC records that it was turned on)."),
-      kind === "remove" ? null : el("li", {}, "Restart the MPC. ",
-        is14() ? "It asks whether to run the script on the card: choose Yes. "
-        : r.mode === "sampleboot" ? "" : `It asks "Start ${pkg.title}?": choose Start. `,
-        r.mode === "sampleboot" ? `In the SampleBoot menu, turn the encoder to ${pkg.title}${kept ? ` (or ${kept})` : ""} and push it.` : "")),
+      // Firmware 1.4's steps, as SampQOL's install notes give them.
+      kind === "remove" || !is14() ? null : el("li", {}, "If Developer Mode isn't on yet: push ", el("b", {}, "SHIFT + PAD 8"),
+        " (MIDI Config), then ", el("b", {}, "B2"), " (Settings). In ", el("b", {}, "DEV ENHANCEMENTS (BETA)"), ", set ",
+        el("b", {}, "Dev Enhancements (Beta)"), " to On, then ", el("b", {}, "Developer Mode"),
+        " to On. Push OK at each warning. Turn off the MPC with the power button and push Yes: the MPC keeps Developer Mode only after this power off."),
+      kind === "remove" ? null : is14()
+        ? el("li", {}, "Turn on the MPC with the card in. It asks \"Autorun script ... Do you want to run it now?\": push ", el("b", {}, "Yes"),
+          " at once, the question shows for about 1 second only. Missed it? Wait until the project is loaded, then take the card out and put it back in: the MPC asks again.",
+          r.mode === "sampleboot" ? ` Then, in the SampleBoot menu, turn the encoder to ${pkg.title}${kept ? ` (or ${kept})` : ""} and push it.` : "")
+        : el("li", {}, "Restart the MPC. ",
+          r.mode === "sampleboot" ? `In the SampleBoot menu, turn the encoder to ${pkg.title}${kept ? ` (or ${kept})` : ""} and push it.`
+          : `It asks "Start ${pkg.title}?": choose Start.`)),
     el("div", { class: "actions" }, button("Install something else", () => { S.root = S.card = null; show("firmware"); })));
   show("done", true);
 }
